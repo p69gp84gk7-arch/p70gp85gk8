@@ -51,7 +51,7 @@
         // principal. Sur un écran d'erreur, le nom et la version restent affichés — c'est l'information
         // la plus utile à transmettre en cas de bug ; seul le flocon animé disparaît.
         window.APP_NAME = "GMAO Neige";
-        window.APP_VERSION = "5.35.0";
+        window.APP_VERSION = "5.36.0";
         window.showCrash = function(msg, line) {
             let o = document.getElementById('loading-overlay');
             if (!o) { alert("CRASH : " + msg); return; }
@@ -17431,7 +17431,6 @@
                 capaciteEau: 960,          // m³/h de pompage disponible
                 capaciteAir: 8500,         // Nm³/h de compression disponible
                 gradient: 0.65,            // °C perdus par 100 m d'élévation
-                ratioNeige: 2.5,           // m³ de neige produits par m³ d'eau pompée
                 // Seuils de température humide autorisant chaque combinaison de couronnes. Valeurs de
                 // départ, à corriger d'après ce que l'installation fait réellement : le constructeur
                 // ne les publie pas.
@@ -17441,7 +17440,10 @@
                 surface: {},               // piste -> m² (mode « surface »)
                 hauteur: {},               // piste -> cm de neige visés (mode « surface »)
                 colonneSaison: '',         // colonne de « obj piste » qui porte la saison en cours
-                consoLocale: {},           // saisies faites ici, en attendant le classeur : piste -> m³
+                // Repère de saisie, pas un cumul à additionner : piste -> { saison, attendu,
+                // classeur }. Il ne sert qu'entre l'enregistrement et la relecture du classeur,
+                // et s'effface dès que celui-ci porte un autre chiffre. Voir planCumulAttendu.
+                consoLocale: {},
                 selection: [],             // pistes retenues en mode manuel
                 prioriteManuelle: {},      // piste -> rang imposé
                 auto: true,
@@ -17976,6 +17978,30 @@
             let cols = window.planColonnesSaison();
             return cols.length ? cols[cols.length - 1] : null;   // à défaut, la dernière écrite
         };
+        /* --- Cumul d'une piste : le classeur fait foi ----------------------------------
+           Tout est en MÈTRES CUBES D'EAU POMPÉE, d'un bout à l'autre : l'objectif lu dans « obj
+           piste », le cumul de la saison, ce qui se saisit ici et ce que le plan annonce. Aucune
+           conversion en volume de neige n'intervient nulle part — les deux grandeurs ne se
+           mélangent pas, et l'objectif est en eau.
+
+           Le classeur n'étant relu qu'au démarrage, une saisie resterait invisible jusque-là. On
+           garde donc un repère : le cumul attendu, ET la valeur que le classeur portait au moment
+           de la saisie. Tant que le classeur porte encore cette ancienne valeur, c'est le cumul
+           attendu qui s'affiche ; dès qu'il a changé, il a pris la main et le repère est oublié.
+
+           Ce repère était auparavant un cumul qui s'AJOUTAIT à celui du classeur. Comme le serveur
+           y écrit le total absolu, le même volume était compté deux fois à chaque relecture, puis
+           renvoyé gonflé au classeur : l'écart doublait à chaque relevé. */
+        window.planCumulAttendu = function(cle, luClasseur, saison) {
+            let r = (window.planCfg().consoLocale || {})[cle];
+            // Ancien format (un simple nombre) : il n'est pas récupérable sans risquer de compter
+            // deux fois, et le classeur porte déjà le total. On l'ignore.
+            if (!r || typeof r !== 'object') return null;
+            if ((r.saison || '') !== (saison || '')) return null;
+            if (window.prodNum(r.classeur) !== window.prodNum(luClasseur)) return null;
+            return window.prodNum(r.attendu);
+        };
+        window.planReperesPurges = false;
         window.planObjectifs = function() {
             let t = window.rawObjPiste || [];
             let out = {};
@@ -18102,6 +18128,8 @@
             let objs = window.planObjectifs();
             let cour = window.planCouronnes();
             let cfg = window.planCfg();
+            let saisonNom = (window.planColonneSaisonCourante() || {}).nom || '';
+            let reperesPerimes = [];
             let pistes = {};
             let exclus = [];
             let voir = function(nom) {
@@ -18135,8 +18163,14 @@
             Object.keys(pistes).forEach(function(k) {
                 let pi = pistes[k], o = objs[k];
                 if (o) { pi.objectif = o.objectif; pi.consomme = o.consomme; pi.moyenne = o.moyenne; pi.saisons = o.saisons; pi.dansClasseur = true; }
-                pi.consomme += window.prodNum((cfg.consoLocale || {})[k]);
+                // Ce que le classeur porte vraiment : c'est sur lui qu'on écrira le prochain cumul.
+                pi.consommeClasseur = pi.consomme;
+                let attendu = window.planCumulAttendu(k, pi.consommeClasseur, saisonNom);
+                if (attendu !== null) { pi.consomme = attendu; pi.enAttenteClasseur = true; }
+                else if ((cfg.consoLocale || {})[k] !== undefined) reperesPerimes.push(k);
                 pi.reste = Math.max(0, pi.objectif - pi.consomme);
+                // Écart signé : un objectif dépassé doit se voir, là où « reste 0 » ne dit rien.
+                pi.ecart = pi.objectif - pi.consomme;
                 pi.avancement = pi.objectif > 0 ? pi.consomme / pi.objectif : null;
                 pi.altMoy = pi.altitudes.length ? Math.round(pi.altitudes.reduce(function(a, b) { return a + b; }, 0) / pi.altitudes.length) : null;
                 pi.altMin = pi.altitudes.length ? Math.min.apply(null, pi.altitudes) : null;
@@ -18156,7 +18190,23 @@
                 });
                 pi.rendement = heures > 0 ? eau / heures : null;
             });
+            // Repères que le classeur a dépassés : une fois lu, il fait foi et ils n'ont plus
+            // d'objet. Purgés une seule fois par session, pour ne pas réécrire les réglages à
+            // chaque rafraîchissement.
+            if (reperesPerimes.length && !window.planReperesPurges) {
+                window.planReperesPurges = true;
+                reperesPerimes.forEach(function(k) { delete cfg.consoLocale[k]; });
+                window.planSave();
+            }
             return pistes;
+        };
+        /* Reste à faire, en m³ d'eau, dépassement compris. « reste 0 » sur une piste qui a pompé un
+           cinquième de plus que son objectif ne dit pas la même chose qu'un objectif tout juste
+           atteint : le plan n'a plus à y aller, l'exploitant a tout de même à le savoir. */
+        window.planResteTxt = function(p) {
+            let e = (p.ecart === undefined || p.ecart === null) ? p.reste : p.ecart;
+            if (e >= 0) return window.planFmt(p.reste) + ' m³';
+            return '0 m³ <span style="color:#27ae60; font-weight:normal;">(+' + window.planFmt(-e) + ' m³ au-delà)</span>';
         };
         window.planListe = function() {
             let p = window.planPistes();
@@ -18547,10 +18597,10 @@
                     </div>
                     <div style="display:flex; align-items:center; gap:6px; margin-top:5px;">
                         <div class="plan-jauge"><span style="width:${pc === null ? 0 : Math.round(pc * 100)}%; background:${coul};"></span></div>
-                        <span style="font-size:10px; font-weight:bold; color:${coul}; min-width:38px; text-align:right;">${pc === null ? '—' : Math.round(pc * 100) + ' %'}</span>
+                        <span style="font-size:10px; font-weight:bold; color:${coul}; min-width:38px; text-align:right;">${p.avancement === null ? '—' : Math.round(p.avancement * 100) + ' %'}</span>
                     </div>
                     <div style="font-size:10px; color:#7f8c8d; margin-top:4px;">
-                        objectif ${window.planFmt(p.objectif)} m³ · fait ${window.planFmt(p.consomme)} m³ · reste <b style="color:#2c3e50;">${window.planFmt(p.reste)} m³</b>
+                        objectif ${window.planFmt(p.objectif)} m³ · fait ${window.planFmt(p.consomme)} m³ · reste <b style="color:#2c3e50;">${window.planResteTxt(p)}</b>
                     </div>
                     <div style="font-size:11px; margin-top:5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <span style="background:${p.couronne ? '#eafaf1' : '#fdedec'}; color:${p.couronne ? '#1e6b42' : '#922b21'}; border-radius:10px; padding:2px 8px; font-weight:bold;">
@@ -18878,9 +18928,9 @@
                     </div>
                     <div style="display:flex; align-items:center; gap:6px; margin-top:6px;">
                         <div class="plan-jauge"><span style="width:${pc === null ? 0 : Math.round(pc * 100)}%; background:${coul};"></span></div>
-                        <span style="font-size:10px; font-weight:bold; color:${coul}; min-width:38px; text-align:right;">${pc === null ? '—' : Math.round(pc * 100) + ' %'}</span>
+                        <span style="font-size:10px; font-weight:bold; color:${coul}; min-width:38px; text-align:right;">${p.avancement === null ? '—' : Math.round(p.avancement * 100) + ' %'}</span>
                     </div>
-                    <div style="font-size:10px; color:#7f8c8d; margin-top:4px;">objectif ${window.planFmt(p.objectif)} m³ · fait ${window.planFmt(p.consomme)} m³ · reste <b style="color:#2c3e50;">${window.planFmt(p.reste)} m³</b></div>
+                    <div style="font-size:10px; color:#7f8c8d; margin-top:4px;">objectif ${window.planFmt(p.objectif)} m³ · fait ${window.planFmt(p.consomme)} m³ · reste <b style="color:#2c3e50;">${window.planResteTxt(p)}</b></div>
                     <div style="font-size:11px; margin-top:5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <span style="background:${p.couronne ? '#eafaf1' : '#fdedec'}; color:${p.couronne ? '#1e6b42' : '#922b21'}; border-radius:10px; padding:2px 8px; font-weight:bold; font-size:10px;">${p.couronne ? p.couronne.nom : 'aucune couronne'}</span>
                         <span style="color:#0072ff; font-weight:bold;">${window.planFmt(p.debitHeure || 0, 1)} m³/h</span>
@@ -18908,7 +18958,7 @@
                     <td style="padding:8px 10px; text-align:right; font-weight:bold;">${window.planFmt(p.reste)}</td>
                     <td style="padding:8px 10px; min-width:120px;">
                         <div class="plan-jauge" style="display:inline-block; width:80px; vertical-align:middle;"><span style="width:${pc === null ? 0 : Math.round(pc * 100)}%; background:${coul};"></span></div>
-                        <span style="font-size:11px; font-weight:bold; color:${coul};">${pc === null ? '—' : Math.round(pc * 100) + ' %'}</span></td>
+                        <span style="font-size:11px; font-weight:bold; color:${coul};">${p.avancement === null ? '—' : Math.round(p.avancement * 100) + ' %'}</span></td>
                     <td style="padding:8px 10px; text-align:center;">
                         <span style="background:${p.couronne ? '#eafaf1' : '#fdedec'}; color:${p.couronne ? '#1e6b42' : '#922b21'}; border-radius:10px; padding:2px 8px; font-size:10px; font-weight:bold;">${p.couronne ? p.couronne.nom : '—'}</span></td>
                     <td style="padding:8px 10px; text-align:right; color:#0072ff; font-weight:bold;">${window.planFmt(p.debitHeure || 0, 1)}</td>
@@ -19021,16 +19071,21 @@
                     <td style="padding:5px 6px; font-weight:bold;">${window.prodEsc(p.nom)}
                         ${p.arret ? '<span style="font-size:9px; color:#2c3e50;"> <i class="fa-solid fa-square"></i></span>' : ''}
                         ${!p.canons.length ? '<span style="font-size:9px; color:#95a5a6;"> (aucun enneigeur)</span>' : ''}</td>
-                    <td style="padding:5px 6px; text-align:right; color:#7f8c8d;">${window.planFmt(p.consomme)}</td>
+                    <td style="padding:5px 6px; text-align:right; color:#7f8c8d; white-space:nowrap;">${window.planFmt(p.consomme)}${p.enAttenteClasseur ? ' <span title="Saisi ici, pas encore relu dans le classeur" style="color:#e67e22;"><i class="fa-solid fa-clock"></i></span>' : ''}</td>
                     <td style="padding:5px 6px; text-align:right; color:#7f8c8d;">${window.planFmt(p.objectif)}</td>
                     <td style="padding:5px 4px;"><input type="number" step="1" id="plan-add-${p.cle}" placeholder="0" ${m ? 'disabled' : ''}
                         style="width:100%; box-sizing:border-box; min-width:0; padding:6px; font-size:12px; border:1px solid #ccd6e0; border-radius:4px;"></td>
+                    <td style="padding:5px 4px;"><input type="number" step="1" id="plan-cumul-${p.cle}" placeholder="= ${window.planFmt(p.consomme)}" ${m ? 'disabled' : ''}
+                        title="Impose le cumul de la saison pour cette piste. Laissez vide pour n'y pas toucher."
+                        style="width:100%; box-sizing:border-box; min-width:0; padding:6px; font-size:12px; border:1px dashed #ccd6e0; border-radius:4px; color:#8e44ad;"></td>
                 </tr>`;
             }).join('');
             return `${window.planAvertSaisonAbsente()}
                 <div style="font-size:11px; color:#7f8c8d; margin-bottom:8px;">
                     Saisissez l'eau pompée <b>depuis le dernier relevé</b>, en m³, piste par piste. Elle s'ajoute au cumul de la saison
                     ${col ? '(<b>' + window.prodEsc(col.nom) + '</b>)' : ''} et part dans l'onglet « plan enneigement webapp » avec sa date.
+                    <br><b style="color:#8e44ad;">Cumul corrigé</b> : à n'employer que si le total de la saison est faux — il remplace le cumul
+                    du classeur par le chiffre que vous donnez, et l'écart est consigné au journal. Laissez la case vide le reste du temps.
                     <br><i class="fa-solid fa-eye"></i> masque une piste, ▲▼ la déplace : l'ordre et les pistes retenues valent pour tout l'outil.
                     ${nbMasquees ? `<button onclick="window.planToutAfficher()" style="margin-top:5px; background:#eef4fa; border:1px solid #d6e2ee; color:#2c3e50; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:bold; cursor:pointer;">Réafficher les ${nbMasquees} piste(s) masquée(s)</button>` : ''}
                 </div>
@@ -19040,6 +19095,7 @@
                             <th style="padding:6px 4px;"></th>
                             <th style="padding:6px;">Piste</th><th style="padding:6px; text-align:right;">Cumul</th>
                             <th style="padding:6px; text-align:right;">Objectif</th><th style="padding:6px;">À ajouter (m³)</th>
+                            <th style="padding:6px; color:#8e44ad;">Cumul corrigé (m³)</th>
                         </tr></thead><tbody>${lignes}</tbody>
                     </table>
                 </div>
@@ -19160,20 +19216,40 @@
             }
         };
 
+        /* Enregistrement d'un relevé. Deux façons de toucher une piste, qui se combinent :
+           « à ajouter » compte l'eau pompée depuis le dernier relevé, « cumul corrigé » impose le
+           total de la saison quand celui du classeur est faux. Le cumul final est TOUJOURS envoyé
+           en valeur absolue — c'est ce que le serveur écrit — et l'écart réellement constaté part
+           au journal « plan enneigement webapp », correction comprise, pour qu'elle laisse une
+           trace plutôt que de corriger le classeur en silence.
+           Tout est en m³ d'eau pompée. */
         window.planEnregistrerConso = async function(btn) {
             let cfg = window.planCfg();
             let liste = window.planListe();
             let col = window.planColonneSaisonCourante();
-            let lignes = [], cumuls = {};
+            let date = (document.getElementById('plan-date-conso') || {}).value || '';
+            let remarque = (document.getElementById('plan-remarque') || {}).value || '';
+            let lignes = [], cumuls = {}, cibles = {}, corrections = 0;
             liste.forEach(function(p) {
-                let el = document.getElementById('plan-add-' + p.cle);
-                let v = el ? window.prodNum(el.value) : 0;
-                if (!v) return;
-                lignes.push({ piste: p.nom, eau: v, date: (document.getElementById('plan-date-conso') || {}).value || '',
-                              remarque: (document.getElementById('plan-remarque') || {}).value || '' });
-                cumuls[p.cle] = p.consomme + v;
+                let elAdd = document.getElementById('plan-add-' + p.cle);
+                let elCum = document.getElementById('plan-cumul-' + p.cle);
+                let ajout = elAdd ? window.prodNum(elAdd.value) : 0;
+                let corr = (elCum && elCum.value !== '') ? window.prodNum(elCum.value) : null;
+                if (!ajout && corr === null) return;
+                let cible = (corr === null ? p.consomme : corr) + ajout;
+                if (cible < 0) cible = 0;
+                let ecart = cible - p.consomme;
+                if (corr !== null) corrections++;
+                lignes.push({ piste: p.nom, eau: ecart, date: date,
+                              remarque: (corr === null ? '' : 'cumul corrigé à ' + cible + ' m³'
+                                        + (ajout ? ' (dont ' + ajout + ' pompés)' : '')
+                                        + (remarque ? ' — ' : '')) + remarque });
+                cumuls[p.cle] = cible;
+                cibles[p.cle] = { cible: cible, classeur: p.consommeClasseur || 0 };
             });
-            if (!lignes.length) { alert("Aucune quantité saisie."); return; }
+            if (!lignes.length) { alert("Aucune quantité saisie, aucun cumul corrigé."); return; }
+            if (corrections && !confirm(corrections + " cumul(s) de saison seront réécrits dans « obj piste »"
+                + " à la valeur que vous avez saisie, et l'écart sera consigné au journal. Continuer ?")) return;
             // Écrire un cumul dans une colonne qui n'existe pas se solderait par un refus du serveur
             // après coup : mieux vaut le dire avant, et dire où aller la créer.
             if (col && col.absente) {
@@ -19187,12 +19263,13 @@
                                                 colonneSaison: col ? col.nom : '', lignes: lignes, cumuls: cumuls });
                 let js = await rep.json();
                 if (js.status !== 'success') throw new Error(js.msg || 'refus du serveur');
-                // Le classeur ne sera relu qu'au prochain démarrage : on tient le cumul localement
-                // en attendant, sinon l'écran afficherait encore l'ancien chiffre.
+                // Le classeur ne sera relu qu'au prochain démarrage : on note le cumul attendu et
+                // la valeur que le classeur portait, pour l'afficher sans jamais l'additionner à
+                // ce qu'on relira. Le repère s'effface de lui-même à la relecture.
                 if (!cfg.consoLocale) cfg.consoLocale = {};
-                lignes.forEach(function(l, i) {
-                    let cle = window.planNorm(l.piste);
-                    cfg.consoLocale[cle] = window.prodNum(cfg.consoLocale[cle]) + l.eau;
+                Object.keys(cibles).forEach(function(cle) {
+                    cfg.consoLocale[cle] = { saison: col ? col.nom : '',
+                                             attendu: cibles[cle].cible, classeur: cibles[cle].classeur };
                 });
                 window.planSave();
                 btn.innerHTML = 'Enregistré';
@@ -19256,7 +19333,10 @@
                     ${champ('capaciteEau', 'Pompage maximal', cfg.capaciteEau, 10, 'm³/h')}
                     ${champ('capaciteAir', 'Air comprimé maximal', cfg.capaciteAir, 100, 'Nm³/h')}
                     ${champ('gradient', 'Refroidissement avec l\'altitude', cfg.gradient, 0.05, '°C/100 m')}
-                    ${champ('ratioNeige', 'Neige produite par m³ d\'eau', cfg.ratioNeige, 0.1, 'm³')}
+                    <div style="font-size:10px; color:#95a5a6; margin-top:6px; border-top:1px dotted #e6ecf1; padding-top:6px;">
+                        Objectifs, cumuls, saisies et plan sont tous en <b>m³ d'eau pompée</b>. Aucune conversion en volume de neige
+                        n'intervient : les deux grandeurs ne se mélangent pas, et l'objectif est en eau.
+                    </div>
                 </div>
                 <div style="border:1px solid #e6ecf1; border-radius:6px; padding:10px; margin-bottom:12px;">
                     <div style="font-size:11px; font-weight:bold; color:#2c3e50; margin-bottom:8px;">Dénomination des priorités</div>
