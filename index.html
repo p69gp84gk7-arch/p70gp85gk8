@@ -51,7 +51,7 @@
         // principal. Sur un écran d'erreur, le nom et la version restent affichés — c'est l'information
         // la plus utile à transmettre en cas de bug ; seul le flocon animé disparaît.
         window.APP_NAME = "GMAO Neige";
-        window.APP_VERSION = "5.36.0";
+        window.APP_VERSION = "5.37.0";
         window.showCrash = function(msg, line) {
             let o = document.getElementById('loading-overlay');
             if (!o) { alert("CRASH : " + msg); return; }
@@ -1455,8 +1455,32 @@
         <div class="comp-header draggable-handle" style="background:#16a085;"><span><i class="fa-solid fa-temperature-half"></i> Historique Météo</span><button onclick="window.openMeteoHistoryModal(false)" style="background:none; border:none; color:white; cursor:pointer; font-size:24px;">×</button></div>
         <div class="comp-body">
             <div class="comp-controls">
-                <div style="flex:1;"><div class="edit-label">Donnée à analyser</div><select id="meteo-metric" class="edit-input" style="margin:0;" onchange="window.renderMeteoHistoryChart()"></select></div>
-                <div style="flex:1;"><div class="edit-label">Type de graphique</div><select id="meteo-chart-type" class="edit-input" style="margin:0;" onchange="window.renderMeteoHistoryChart()"><option value="line"><i class="fa-solid fa-arrow-trend-up"></i> Courbe</option><option value="bar"><i class="fa-solid fa-chart-column"></i> Histogramme</option></select></div>
+                <div style="flex:2 1 220px; min-width:0;"><div class="edit-label">Donnée à analyser</div><select id="meteo-metric" class="edit-input" style="margin:0;" onchange="window.meteoHistRetenirMetrique(); window.renderMeteoHistoryChart()"></select></div>
+                <div style="flex:1 1 130px; min-width:0;"><div class="edit-label">Type de graphique</div><select id="meteo-chart-type" class="edit-input" style="margin:0;" onchange="window.renderMeteoHistoryChart()"><option value="line">Courbe</option><option value="bar">Histogramme</option></select></div>
+                <div style="flex:1 1 150px; min-width:0;"><div class="edit-label">Source</div><select id="meteo-source" class="edit-input" style="margin:0;" onchange="window.meteoHistAppliquer()">
+                    <option value="archive">Archive Open-Meteo</option>
+                    <option value="classeur">Onglet du classeur (figé)</option>
+                </select></div>
+            </div>
+            <div class="comp-controls" id="meteo-arch-controls">
+                <div style="flex:1 1 170px; min-width:0;"><div class="edit-label">Point du domaine</div><select id="meteo-secteur" class="edit-input" style="margin:0;" onchange="window.meteoHistAppliquer()"></select></div>
+                <div style="flex:1 1 150px; min-width:0;"><div class="edit-label">Période</div><select id="meteo-raccourci" class="edit-input" style="margin:0;" onchange="window.meteoHistRaccourci(this.value)">
+                    <option value="30">30 derniers jours</option>
+                    <option value="90">3 derniers mois</option>
+                    <option value="saison" selected>Saison en cours (depuis le 1er octobre)</option>
+                    <option value="365">12 derniers mois</option>
+                    <option value="1095">3 dernières années</option>
+                    <option value="1826">5 dernières années</option>
+                    <option value="">Dates choisies</option>
+                </select></div>
+                <div style="flex:1 1 120px; min-width:0;"><div class="edit-label">Du</div><input type="date" id="meteo-debut" class="edit-input" style="margin:0;" onchange="window.meteoHistDatesLibres()"></div>
+                <div style="flex:1 1 120px; min-width:0;"><div class="edit-label">Au</div><input type="date" id="meteo-fin" class="edit-input" style="margin:0;" onchange="window.meteoHistDatesLibres()"></div>
+                <div style="flex:1 1 120px; min-width:0;"><div class="edit-label">Pas</div><select id="meteo-pas" class="edit-input" style="margin:0;" onchange="window.meteoHistAppliquer()">
+                    <option value="heure">Chaque heure</option>
+                    <option value="6h" selected>4 fois par jour</option>
+                    <option value="jour">Un point par jour</option>
+                </select></div>
+                <div style="flex:0 0 auto; display:flex; align-items:flex-end;"><button onclick="window.meteoHistAppliquer(true)" style="background:#16a085; color:#fff; border:none; padding:9px 14px; border-radius:5px; font-size:12px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-rotate"></i> Charger</button></div>
             </div>
             <div class="comp-chart-box" style="height:380px; position:relative; background:#fff; padding:10px;"><canvas id="meteo-history-canvas"></canvas></div>
             <!-- D'où viennent les points tracés, et combien ont été écartés. Sans cette ligne, un
@@ -9903,7 +9927,11 @@
             }
 
             window.rawGeneral = data.general || []; window.rawHistorique = data.historique || []; window.rawTicketsSheet = data.tickets || [];
-            window.meteoHistData = window.lignesClasseur(data.meteo_hist || []); window.meteoFroidData = data.meteo_froid || []; window.suiviEntretienData = data.suivi || [];
+            /* L'onglet n'alimente plus l'affichage par défaut : il est l'archive figée de ce qui
+               a été relevé jusqu'à l'arrêt du relevé OpenWeatherMap. L'historique courant est lu
+               chez Open-Meteo à la demande (chapitre 8.B.2). */
+            window.meteoHistClasseur = window.lignesClasseur(data.meteo_hist || []);
+            window.meteoHistData = []; window.meteoFroidData = data.meteo_froid || []; window.suiviEntretienData = data.suivi || [];
             window.rawAtelier = data.atelier || []; window.rawStock = data.stock || [];
             // Historique des révisions de vanne (une ligne par vanne et par année).
             // Un champ ABSENT (et non vide) veut dire que le script du classeur n'a pas
@@ -14421,7 +14449,7 @@
             add('suivi',    "Suivi d'entretien",      "Onglets du classeur", function() { return window.suiviEntretienData || []; });
             add('calendrier', "Calendrier",           "Onglets du classeur", function() { return window.rawCalendarEvents || []; });
             add('production', "Production de neige",  "Onglets du classeur", function() { return window.rawProduction || []; });
-            add('hist',     "Météo Historique",       "Onglets du classeur", function() { return window.meteoHistData || []; });
+            add('hist',     "Météo Historique",       "Archive Open-Meteo",  function() { return (window.meteoHistData && window.meteoHistData.length) ? window.meteoHistData : (window.meteoHistClasseur || []); });
             add('froid',    "Météo Froid",            "Onglets du classeur", function() { return window.meteoFroidData || []; });
 
             // ---- Ce que la page affiche réellement, et qu'aucun onglet ne contient ----
@@ -15929,7 +15957,7 @@
             let model = window.prodRendementModel();
             let html = head;
             if (window.meteoError) html += `<div style="background:#fdedec; border:1px solid #f5b7b1; color:#c0392b; padding:7px; border-radius:4px; font-size:11px; margin-bottom:10px;">${window.meteoError}</div>`;
-            html += `<div style="font-size:10px; color:#999; margin-bottom:10px;">Prévision Open-Meteo du ${window.fmtSnapshotDate(window.meteoData.at)}.</div>`;
+            html += `<div style="font-size:10px; color:#999; margin-bottom:10px;">Prévision du ${window.fmtSnapshotDate(window.meteoData.at)} — données météo par <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:#16a085;">Open-Meteo.com</a>.</div>`;
 
             window.meteoData.secteurs.forEach(function(sec, si) {
                 let s = window.meteoData.series[si]; if (!s || !s.hourly) return;
@@ -16360,37 +16388,317 @@
         /* La liste des données proposées ne retient que les colonnes qui contiennent vraiment
            des nombres. L'onglet d'historique porte aussi une description, une icône et des
            coordonnées : les tracer donnait une courbe plate à zéro, sans dire pourquoi. */
+        /* Ouverture de l'historique. Les contrôles sont préparés une fois, puis c'est
+           meteoHistAppliquer qui fait tout le travail : il sait d'où lire et quoi tracer. */
         window.openMeteoHistoryModal = function(show) {
             let m = document.getElementById('meteo-history-modal'); if (!m) return;
             if (!show) { m.style.display = 'none'; return; }
             m.style.display = 'flex';
-            let selectMetric = document.getElementById('meteo-metric');
-            if (selectMetric) {
-                let data = window.meteoHistData;
-                if (data && data.length > 1) {
-                    let cols = window.meteoHistColonnes(data[0]);
-                    let echantillon = data.slice(1, 60);
-                    let optionsHTML = "";
-                    data[0].forEach(function(h, i) {
-                        if (i === cols.date || i === cols.heure) return;
-                        let nom = (h == null ? "" : h.toString()).trim();
-                        if (nom === "") return;
-                        let propre = nom.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-                        if (propre === 'id' || propre.indexOf('icon') !== -1 || propre.indexOf('lat') !== -1) return;
-                        let chiffre = echantillon.some(function(r) {
-                            let v = r && r[i]; if (v == null || String(v).trim() === "") return false;
-                            let p = String(v).replace(',', '.').replace(/[^0-9.\-]/g, '');
-                            return p !== "" && isFinite(parseFloat(p));
-                        });
-                        if (chiffre) optionsHTML += '<option value="' + i + '">' + nom + '</option>';
-                    });
-                    selectMetric.innerHTML = optionsHTML || '<option value="">-- Aucune colonne chiffrée dans cet onglet --</option>';
-                } else {
-                    selectMetric.innerHTML = '<option value="">-- Onglet météo vide ou introuvable --</option>';
-                }
+            let sel = document.getElementById('meteo-secteur');
+            if (sel && !sel.options.length) {
+                let secteurs = window.meteoSecteurs();
+                let choisi = parseInt(window.meteoCfg().secteurArchive, 10) || 0;
+                sel.innerHTML = secteurs.map(function(x, i) {
+                    return '<option value="' + i + '"' + (i === choisi ? ' selected' : '') + '>' + window.prodEsc(x.nom) + '</option>';
+                }).join('');
             }
+            let d = document.getElementById('meteo-debut'), f = document.getElementById('meteo-fin');
+            if (d && !d.value) window.meteoHistRaccourci((document.getElementById('meteo-raccourci') || {}).value || 'saison');
+            window.meteoHistAppliquer();
+        };
+
+        /* Raccourcis de période. La saison démarre au 1er octobre : c'est le repère du métier,
+           pas le 1er janvier — une saison d'enneigement est à cheval sur deux années civiles. */
+        window.meteoHistRaccourci = function(v) {
+            let d = document.getElementById('meteo-debut'), f = document.getElementById('meteo-fin');
+            if (!d || !f) return;
+            f.value = window.meteoArchJour(new Date());
+            if (v === 'saison') {
+                let n = new Date(), a = n.getFullYear() - (n.getMonth() < 9 ? 1 : 0);
+                d.value = a + '-10-01';
+            } else if (v) {
+                d.value = window.meteoArchJour(window.meteoArchDecaler(-parseInt(v, 10)));
+            }
+            if (v) window.meteoHistAppliquer();
+        };
+        // Une date saisie à la main veut dire « ces dates-là » : le raccourci ne doit plus les écraser.
+        window.meteoHistDatesLibres = function() {
+            let r = document.getElementById('meteo-raccourci'); if (r) r.value = '';
+            window.meteoHistAppliquer();
+        };
+        window.meteoHistRetenirMetrique = function() {
+            let sm = document.getElementById('meteo-metric');
+            if (sm && sm.selectedIndex > -1 && sm.options[sm.selectedIndex]) window.meteoMetriqueNom = sm.options[sm.selectedIndex].text;
+        };
+
+        /* La liste des données proposées ne retient que les colonnes qui contiennent vraiment des
+           nombres : l'onglet du classeur porte aussi une description, une icône et des coordonnées,
+           que tracer donnait une courbe plate à zéro sans dire pourquoi. La colonne choisie est
+           retrouvée par son NOM après un rechargement — par son rang, changer de pas faisait sauter
+           l'affichage d'une grandeur à une autre sans prévenir. */
+        window.meteoHistRemplirColonnes = function() {
+            let sel = document.getElementById('meteo-metric'); if (!sel) return;
+            let data = window.meteoHistData;
+            if (!data || data.length < 2) { sel.innerHTML = '<option value="">-- Aucune donnée --</option>'; return; }
+            let cols = window.meteoHistColonnes(data[0]);
+            let ech = data.slice(1, 60), html = '', premier = null;
+            data[0].forEach(function(h, i) {
+                if (i === cols.date || i === cols.heure) return;
+                let nom = (h == null ? '' : h.toString()).trim(); if (nom === '') return;
+                let propre = nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                if (propre === 'id' || propre.indexOf('icon') !== -1 || propre.indexOf('lat') !== -1) return;
+                let chiffre = ech.some(function(r) {
+                    let v = r && r[i]; if (v == null || String(v).trim() === '') return false;
+                    let q = String(v).replace(',', '.').replace(/[^0-9.\-]/g, '');
+                    return q !== '' && isFinite(parseFloat(q));
+                });
+                if (!chiffre) return;
+                if (premier === null) premier = i;
+                let garde = (window.meteoMetriqueNom === nom) ? ' selected' : '';
+                html += '<option value="' + i + '"' + garde + '>' + nom + '</option>';
+            });
+            sel.innerHTML = html || '<option value="">-- Aucune colonne chiffrée --</option>';
+            if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;
+            window.meteoHistRetenirMetrique();
+        };
+
+        /* Le chargement proprement dit. Rien n'est relevé d'avance : on demande la période affichée,
+           et seulement elle. Un échec se voit à l'écran au lieu de laisser un graphique vide. */
+        window.meteoHistAppliquer = async function(force) {
+            let src = (document.getElementById('meteo-source') || {}).value || 'archive';
+            window.meteoHistSource = src;
+            let bloc = document.getElementById('meteo-arch-controls');
+            if (bloc) bloc.style.display = (src === 'archive') ? '' : 'none';
+            let note = document.getElementById('meteo-hist-source');
+
+            if (src === 'classeur') {
+                window.meteoHistData = window.meteoHistClasseur || [];
+                window.meteoHistRemplirColonnes();
+                window.renderMeteoHistoryChart();
+                return;
+            }
+            let selS = document.getElementById('meteo-secteur');
+            if (selS) { window.meteoCfg().secteurArchive = selS.value; window.meteoSaveCfg(); }
+            let debut = (document.getElementById('meteo-debut') || {}).value;
+            let fin   = (document.getElementById('meteo-fin') || {}).value;
+            let pas   = (document.getElementById('meteo-pas') || {}).value || '6h';
+            if (!debut || !fin) return;
+            if (debut > fin) { if (note) note.innerHTML = '<b style="color:#c0392b;">La date de début est après celle de fin.</b>'; return; }
+            if (force) window.meteoArchCache = {};
+            if (note) note.innerHTML = '<i class="fa-solid fa-hourglass-half"></i> Lecture de l\'archive…';
+            await window.meteoArchCharger(debut, fin, pas);
+            window.meteoHistRemplirColonnes();
             window.renderMeteoHistoryChart();
         };
+
+        /* ========================================================================= */
+        /* CHAPITRE 8.B.2 : ARCHIVE MÉTÉO — PLUS RIEN À RELEVER                      */
+        /* ------------------------------------------------------------------------- */
+        /* L'historique venait d'un relevé OpenWeatherMap qui écrivait quatre lignes  */
+        /* par jour dans l'onglet « Historique meteo ». Il s'est arrêté le 26 août    */
+        /* 2026 sans que rien ne le signale, et ce qu'il avait écrit valait peu : la  */
+        /* température max égalait la température min sur chaque ligne, il n'y avait  */
+        /* ni vent ni pression, donc aucune température humide — la seule grandeur    */
+        /* qui décide si l'on produit ou non.                                         */
+        /*                                                                           */
+        /* On ne relève donc plus rien. L'archive d'Open-Meteo (réanalyse ERA5) est   */
+        /* lue à la demande : pas de clé, pas de compte, données HORAIRES remontant   */
+        /* à 1940. Rien ne peut plus s'arrêter en silence — il n'y a plus de          */
+        /* déclencheur à surveiller : soit l'appel répond, soit l'écran le dit.       */
+        /* C'est le fournisseur qui sert déjà la prévision à 48 h, si bien que le     */
+        /* passé et l'avenir se lisent dans la même unité et avec le même calcul.     */
+        /*                                                                           */
+        /* Deux sources cousues ensemble : la réanalyse s'arrête cinq jours avant     */
+        /* aujourd'hui, le temps d'être calculée, et l'API de prévision sait rendre   */
+        /* les journées déjà passées. Là où elles se recouvrent, l'archive prime :    */
+        /* elle est corrigée a posteriori, l'autre non.                               */
+        /*                                                                           */
+        /* La température humide n'est pas servie par l'API : on la calcule avec      */
+        /* wetBulb(), la même fonction que la prévision, à partir de la pression      */
+        /* réelle relevée sur place — à 1 800 m elle change le résultat.              */
+        /* ========================================================================= */
+        window.METEO_ARCH_URL  = 'https://archive-api.open-meteo.com/v1/archive';
+        window.METEO_PREV_URL  = 'https://api.open-meteo.com/v1/forecast';
+        /* Colonnes produites, dans l'ordre d'affichage. « cumul » distingue ce qui s'additionne
+           sur la journée (la pluie, la neige tombée) de ce qui se moyenne (une température). */
+        window.METEO_ARCH_CHAMPS = [
+            { api: 'temperature_2m',        nom: 'température (°C)',         dec: 1 },
+            { api: 'relative_humidity_2m',  nom: 'humidité (%)',             dec: 0 },
+            { api: 'dew_point_2m',          nom: 'point de rosée (°C)',      dec: 1 },
+            { api: 'surface_pressure',      nom: 'pression (hPa)',           dec: 0 },
+            { api: 'wind_speed_10m',        nom: 'vent (km/h)',              dec: 1 },
+            { api: 'wind_gusts_10m',        nom: 'rafales (km/h)',           dec: 1 },
+            { api: 'wind_direction_10m',    nom: 'direction du vent (°)',    dec: 0, angle: true },
+            { api: 'precipitation',         nom: 'précipitations (mm)',      dec: 1, cumul: true },
+            { api: 'snowfall',              nom: 'neige tombée (cm)',        dec: 1, cumul: true },
+            { api: 'snow_depth',            nom: 'hauteur de neige (cm)',    dec: 1, facteur: 100 },
+            { api: 'cloud_cover',           nom: 'couverture nuageuse (%)',  dec: 0 }
+        ];
+        window.METEO_ARCH_TH = 'température humide (°C)';
+        window.meteoArchCache = {};          // une clé de requête -> le tableau construit
+        window.meteoArchEtat = { chargement: false, erreur: null, resume: '', secteur: null };
+
+        window.meteoArchJour = function(d) {
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        };
+        window.meteoArchDecaler = function(n) { let d = new Date(); d.setDate(d.getDate() + n); return d; };
+        /* Le point interrogé : l'un des secteurs météo déjà réglés, pour que l'historique parle du
+           même endroit que la prévision. Le choix est mémorisé entre deux ouvertures. */
+        window.meteoArchSecteur = function() {
+            let s = window.meteoSecteurs();
+            let i = parseInt(window.meteoCfg().secteurArchive, 10);
+            return s[(i >= 0 && i < s.length) ? i : 0] || window.meteoDefaultSecteur();
+        };
+
+        /* Une réponse d'Open-Meteo -> un index { horodatage -> { variable: valeur } }. Les deux
+           sources passent par ici, ce qui rend la fusion triviale : la seconde ne remplit que les
+           heures que la première a laissées vides. */
+        window.meteoArchIndexer = function(js, dans) {
+            let h = js && js.hourly; if (!h || !h.time) return dans;
+            h.time.forEach(function(t, i) {
+                if (dans[t]) return;                      // déjà servi par une source plus sûre
+                let e = {};
+                window.METEO_ARCH_CHAMPS.forEach(function(c) {
+                    let v = (h[c.api] || [])[i];
+                    e[c.api] = (v === null || v === undefined) ? null : v;
+                });
+                dans[t] = e;
+            });
+            return dans;
+        };
+
+        /* Moyenne d'angles : 350° et 10° ont pour moyenne 0°, pas 180°. Sans cela, une direction de
+           vent moyennée sur la journée désignait le sud alors qu'il soufflait du nord. */
+        window.meteoArchMoyAngle = function(vals) {
+            let x = 0, y = 0, n = 0;
+            vals.forEach(function(v) { if (v === null || v === undefined || isNaN(v)) return; let r = v * Math.PI / 180; x += Math.cos(r); y += Math.sin(r); n++; });
+            if (!n) return null;
+            let a = Math.atan2(y / n, x / n) * 180 / Math.PI;
+            return (a + 360) % 360;
+        };
+
+        /* Construction du tableau au format du classeur : une ligne d'en-tête puis des lignes.
+           Garder ce format n'est pas une coquetterie — le graphique, le Centre d'analyse et le
+           choix des colonnes le lisent déjà, et rien d'autre n'a eu à changer. */
+        window.meteoArchConstruire = function(index, pas, debut, fin) {
+            let quotidien = (pas === 'jour');
+            let entete = ['Date', 'heure', window.METEO_ARCH_TH];
+            window.METEO_ARCH_CHAMPS.forEach(function(c) { entete.push(c.nom); });
+            if (quotidien) { entete.push('température min (°C)'); entete.push('température max (°C)'); }
+            // La borne n'est pas cosmétique : « past_days » de l'API de prévision compte en jours
+            // entiers et déborde avant la date demandée. Sans ce filtre, une période commencée le
+            // 1er octobre s'affichait depuis le 29 septembre.
+            let heures = Object.keys(index).sort().filter(function(t) {
+                let j = t.slice(0, 10);
+                return (!debut || j >= debut) && (!fin || j <= fin);
+            });
+            if (pas === '6h') heures = heures.filter(function(t) { return ['00', '06', '12', '18'].indexOf(t.slice(11, 13)) > -1; });
+
+            let arrondir = function(v, d) { return (v === null || v === undefined || isNaN(v)) ? '' : (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)); };
+            let th = function(e) {
+                if (!e) return null;
+                return window.wetBulb(e.temperature_2m, e.relative_humidity_2m, e.surface_pressure);
+            };
+            let jjmmaaaa = function(iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4); };
+
+            let lignes = [entete];
+            if (!quotidien) {
+                heures.forEach(function(t) {
+                    let e = index[t];
+                    let l = [jjmmaaaa(t), t.slice(11, 16), arrondir(th(e), 1)];
+                    window.METEO_ARCH_CHAMPS.forEach(function(c) {
+                        let v = e[c.api];
+                        if (v !== null && c.facteur) v = v * c.facteur;
+                        l.push(arrondir(v, c.dec));
+                    });
+                    lignes.push(l);
+                });
+                return lignes;
+            }
+            // Pas quotidien : on résume la journée. Les cumuls s'additionnent, le reste se moyenne,
+            // et la température garde son minimum et son maximum — c'est eux qu'on regarde, pas la
+            // moyenne, quand on se demande si la nuit a été froide.
+            let jours = {};
+            heures.forEach(function(t) { let j = t.slice(0, 10); (jours[j] = jours[j] || []).push(index[t]); });
+            Object.keys(jours).sort().forEach(function(j) {
+                let es = jours[j];
+                let vals = function(api) { return es.map(function(e) { return e[api]; }).filter(function(v) { return v !== null && v !== undefined && !isNaN(v); }); };
+                let moy = function(a) { return a.length ? a.reduce(function(x, y) { return x + y; }, 0) / a.length : null; };
+                let ths = es.map(th).filter(function(v) { return v !== null; });
+                let l = [jjmmaaaa(j + 'T00'), '', arrondir(moy(ths), 1)];
+                window.METEO_ARCH_CHAMPS.forEach(function(c) {
+                    let a = vals(c.api);
+                    let v = c.angle ? window.meteoArchMoyAngle(a) : (c.cumul ? (a.length ? a.reduce(function(x, y) { return x + y; }, 0) : null) : moy(a));
+                    if (v !== null && c.facteur) v = v * c.facteur;
+                    l.push(arrondir(v, c.dec));
+                });
+                let temps = vals('temperature_2m');
+                l.push(arrondir(temps.length ? Math.min.apply(null, temps) : null, 1));
+                l.push(arrondir(temps.length ? Math.max.apply(null, temps) : null, 1));
+                lignes.push(l);
+            });
+            return lignes;
+        };
+
+        /* Chargement. Deux appels au plus, et le second n'a lieu que si la période touche les cinq
+           derniers jours. Le service worker met déjà toute réponse d'open-meteo.com en cache, si
+           bien qu'un historique consulté une fois reste lisible sans réseau. */
+        window.meteoArchCharger = async function(debut, fin, pas) {
+            let sec = window.meteoArchSecteur();
+            let cle = [sec.lat, sec.lng, debut, fin, pas].join('|');
+            if (window.meteoArchCache[cle]) {
+                window.meteoHistData = window.meteoArchCache[cle];
+                window.meteoArchEtat.erreur = null;
+                return window.meteoHistData;
+            }
+            window.meteoArchEtat.chargement = true;
+            window.meteoArchEtat.erreur = null;
+            window.meteoArchEtat.secteur = sec;
+            let vars = window.METEO_ARCH_CHAMPS.map(function(c) { return c.api; }).join(',');
+            let commun = '&hourly=' + vars + '&timezone=Europe%2FParis&wind_speed_unit=kmh';
+            let coord = 'latitude=' + sec.lat + '&longitude=' + sec.lng;
+            let index = {}, sources = [];
+            try {
+                // 1. La prévision d'abord, pour les jours récents : l'archive, qui est corrigée,
+                //    écrasera ce qu'elle couvre puisque meteoArchIndexer ne remplit que les trous.
+                let limite = window.meteoArchJour(window.meteoArchDecaler(-6));
+                if (fin > limite) {
+                    let recul = Math.ceil((Date.now() - new Date(debut + 'T00:00:00').getTime()) / 86400000) + 1;
+                    let past = Math.max(1, Math.min(92, recul));
+                    let r = await fetch(window.METEO_PREV_URL + '?' + coord + commun + '&past_days=' + past + '&forecast_days=1');
+                    if (r.ok) { window.meteoArchIndexer(await r.json(), index); sources.push('prévision récente'); }
+                }
+                // 2. La réanalyse, qui prime : elle remplace ce que la prévision avait posé.
+                let finArch = (fin < limite) ? fin : limite;
+                if (debut <= finArch) {
+                    let r2 = await fetch(window.METEO_ARCH_URL + '?' + coord + commun + '&start_date=' + debut + '&end_date=' + finArch);
+                    if (!r2.ok) throw new Error('archive : réponse ' + r2.status);
+                    let js2 = await r2.json();
+                    if (js2.error) throw new Error(js2.reason || 'archive refusée');
+                    // L'archive doit primer : on efface d'abord les heures qu'elle couvre.
+                    (js2.hourly && js2.hourly.time || []).forEach(function(t) { delete index[t]; });
+                    window.meteoArchIndexer(js2, index);
+                    sources.push('réanalyse ERA5');
+                }
+                let lignes = window.meteoArchConstruire(index, pas, debut, fin);
+                if (lignes.length < 2) throw new Error('aucune heure reçue pour cette période');
+                window.meteoArchCache[cle] = lignes;
+                window.meteoHistData = lignes;
+                window.meteoArchEtat.resume = (lignes.length - 1) + ' relevé(s) · ' + sources.join(' + ');
+                return lignes;
+            } catch (e) {
+                window.meteoArchEtat.erreur = e.message || String(e);
+                return null;
+            } finally {
+                window.meteoArchEtat.chargement = false;
+            }
+        };
+
+        /* L'onglet du classeur reste consultable : c'est l'archive figée de ce qui a été relevé
+           jusqu'au 26 août 2026. On ne l'efface pas — il porte deux ans de relevés, et un chiffre
+           ancien ne devient pas faux parce qu'on a changé de source. */
+        window.meteoHistClasseur = null;
+        window.meteoHistSource = 'archive';          // 'archive' (Open-Meteo) ou 'classeur'
 
         /* ========================================================================= */
         /* CHAPITRE 8.B.1 : GRAPHIQUE DE L'HISTORIQUE MÉTÉO                          */
@@ -16444,9 +16752,26 @@
                 ctx.font = "bold 14px sans-serif"; ctx.fillStyle = "#e74c3c"; ctx.fillText(msg, 20, 50);
                 if (note) note.textContent = "";
             };
-            const origine = window.meteoFeuilleNom ? 'Onglet « ' + window.meteoFeuilleNom + ' » du classeur.' : '';
-
-            if (!data || data.length < 2) { efface("Aucune donnée reçue de l'onglet météo."); if (note) note.textContent = origine; return; }
+            /* D'où viennent les points : sans cette ligne, un graphique tracé sur la mauvaise
+               source passe pour la vérité. L'archive annonce en plus le lieu et la période. */
+            let origine;
+            if (window.meteoHistSource === 'classeur') {
+                origine = window.meteoFeuilleNom ? 'Onglet « ' + window.meteoFeuilleNom + ' » du classeur — relevé arrêté, archive figée.'
+                                                 : 'Onglet du classeur — archive figée.';
+            } else {
+                let sec = window.meteoArchEtat.secteur;
+                origine = 'Données météo par <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:#16a085;">Open-Meteo.com</a>'
+                        + ' (réanalyse ERA5 du Copernicus Climate Change Service, licence CC BY 4.0)'
+                        + (sec ? ', ' + window.prodEsc(sec.nom) : '')
+                        + (window.meteoArchEtat.resume ? ' — ' + window.meteoArchEtat.resume : '') + '.';
+            }
+            if (window.meteoArchEtat.erreur && window.meteoHistSource !== 'classeur') {
+                efface("L'archive météo n'a pas répondu.");
+                if (note) note.innerHTML = '<b style="color:#c0392b;">' + window.prodEsc(window.meteoArchEtat.erreur) + '</b>'
+                    + ' — vérifiez la connexion, puis appuyez sur « Charger ». Aucune clé ni aucun compte n\'est en cause : cette archive n\'en demande pas.';
+                return;
+            }
+            if (!data || data.length < 2) { efface("Aucune donnée pour cette période."); if (note) note.innerHTML = origine; return; }
             let metricIdx = parseInt(document.getElementById('meteo-metric').value);
             if (isNaN(metricIdx)) { efface("Choisissez une donnée à analyser."); return; }
 
@@ -16478,18 +16803,18 @@
             }
             points.sort((a, b) => a.t - b.t);
 
-            if (!points.length) { efface("Aucun relevé exploitable dans cet onglet."); if (note) note.textContent = origine; return; }
+            if (!points.length) { efface("Aucun relevé exploitable pour cette période."); if (note) note.innerHTML = origine; return; }
             let avecValeur = points.length - sansValeur;
             if (avecValeur === 0) {
                 efface("La colonne « " + metricLabel + " » ne contient aucun nombre.");
-                if (note) note.textContent = origine + " " + points.length + " relevés lus, aucune valeur numérique dans cette colonne.";
+                if (note) note.innerHTML = origine + " " + points.length + " relevés lus, aucune valeur numérique dans cette colonne.";
                 return;
             }
 
             if (note) {
                 let d1 = points[0].label, d2 = points[points.length - 1].label;
-                note.textContent = origine + " " + avecValeur + " relevés tracés du "
-                    + (Array.isArray(d1) ? d1.join(' ') : d1) + " au " + (Array.isArray(d2) ? d2.join(' ') : d2)
+                note.innerHTML = origine + " " + avecValeur + " relevés tracés du "
+                    + window.prodEsc(Array.isArray(d1) ? d1.join(' ') : d1) + " au " + window.prodEsc(Array.isArray(d2) ? d2.join(' ') : d2)
                     + (sansValeur ? " · " + sansValeur + " sans valeur (laissés en blanc)" : "")
                     + (sansDate ? " · " + sansDate + " sans date (écartés)" : "") + ".";
             }
