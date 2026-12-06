@@ -51,7 +51,7 @@
         // principal. Sur un écran d'erreur, le nom et la version restent affichés — c'est l'information
         // la plus utile à transmettre en cas de bug ; seul le flocon animé disparaît.
         window.APP_NAME = "GMAO Neige";
-        window.APP_VERSION = "5.38.0";
+        window.APP_VERSION = "5.39.0";
         window.showCrash = function(msg, line) {
             let o = document.getElementById('loading-overlay');
             if (!o) { alert("CRASH : " + msg); return; }
@@ -706,6 +706,10 @@
         table.prod-table tbody tr.prod-row-active { background:#d6eaf8; box-shadow: inset 3px 0 0 #2980b9; }
         table.prod-table td.prod-calc { color:#2980b9; font-weight:bold; background:rgba(41,128,185,0.04); }
         table.prod-table tfoot td { background:#ecf0f1; font-weight:bold; border-top:2px solid #34495e; padding:9px; text-align:right; }
+        /* CHAPITRE 8.G — Les tableaux du Climat réemploient l'habillage de la production ; seul
+           le cadre de défilement change de nom, l'ancien étant attaché à un identifiant unique. */
+        .froid-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid #ddd; border-radius:8px; background:#fff; }
+        .froid-scroll table.prod-table tbody tr { cursor:default; }
         .prod-stat { background:#fff; border:1px solid #ddd; border-left:4px solid #2980b9; border-radius:8px; padding:10px 12px; flex:1; min-width:130px; }
         .prod-stat b { display:block; font-size:18px; color:#2c3e50; line-height:1.2; }
         .prod-stat span { font-size:10px; color:#7f8c8d; text-transform:uppercase; font-weight:bold; letter-spacing:0.4px; }
@@ -1027,7 +1031,7 @@
             #topbar, #mobile-dock, #sidebar, #right-sidebar, #print-panel, #loading-overlay, #pdf-modal, #settings-panel, #route-qr-plein, #qr-scan, #production-panel, #bi-meteo-modal, #compare-modal, #meteo-history-modal, #calendar-modal, .resizer, .leaflet-control-zoom, .leaflet-control-attribution { display: none !important; }
             body, html { overflow: visible !important; height: auto !important; }
             #app-container { padding-top: 0 !important; height: auto !important; }
-            #map-container, #atelier-workspace, #stock-workspace, #theme-list-workspace, #production-workspace, #reseau-workspace, #vent-workspace { display: none !important; }
+            #map-container, #atelier-workspace, #stock-workspace, #theme-list-workspace, #production-workspace, #reseau-workspace, #vent-workspace, #climat-workspace { display: none !important; }
             #print-page-preview-modal { display: block !important; position: static !important; background: none !important; overflow: visible !important; }
             #print-page-sheet-wrap { padding: 0 !important; gap: 0 !important; }
             .print-page-sheet { box-shadow: none !important; page-break-after: always; transform: none !important; margin: 0 !important; }
@@ -1402,9 +1406,7 @@
                 <select id="bi-source-b" class="edit-input" onchange="window.biLoadSource()"><option value="">— aucun croisement —</option></select>
                 <div style="display:flex; align-items:center; gap:6px; margin:-6px 0 10px;">
                     <span style="font-size:11px; color:#7f8c8d; white-space:nowrap;">sur la clé</span>
-                    <select id="bi-join-key" class="edit-input" style="margin:0; flex:1; padding:5px; font-size:11px;" onchange="window.biLoadSource()">
-                        <option value="canon">N° de canon</option><option value="date">Date</option><option value="piece">Référence de pièce</option>
-                    </select>
+                    <select id="bi-join-key" class="edit-input" style="margin:0; flex:1; padding:5px; font-size:11px;" onchange="window.biLoadSource()"></select>
                 </div>
                 <div id="bi-count-wrap" style="display:none; margin:-4px 0 10px;">
                     <div style="display:flex; align-items:center; gap:6px;">
@@ -1418,6 +1420,10 @@
                     </label>
                 </div>
                 <div id="bi-join-info" style="display:none; font-size:10px; line-height:1.5; color:#2c3e50; background:#eef7f4; border:1px solid #cfe6de; border-radius:4px; padding:7px; margin-bottom:10px;"></div>
+                <!-- CHAPITRE 8.A.0.c — Le croisement « Production × météo réelle » se charge saison
+                     par saison : vingt saisons d'archive horaire ne tiennent pas en une requête. Ce
+                     bloc n'apparaît que lorsque cette source est choisie d'un côté ou de l'autre. -->
+                <div id="bi-prodmeteo-wrap" style="display:none; margin:-4px 0 10px; background:#f4f9fd; border:1px solid #d4e6f1; border-radius:4px; padding:8px;"></div>
                 <div class="edit-label">2. Format Global</div><select id="bi-type" class="edit-input" onchange="window.biUpdateUI()"><option value="bar"><i class="fa-solid fa-chart-column"></i> Barres</option><option value="line"><i class="fa-solid fa-arrow-trend-up"></i> Courbes</option><option value="combo"><i class="fa-solid fa-arrow-trend-down"></i> Combiné</option><option value="pie"><i class="fa-solid fa-chart-pie"></i> Camembert</option><option value="doughnut"><i class="fa-solid fa-circle-notch"></i> Anneau</option><option value="polarArea"><i class="fa-solid fa-bullseye"></i> Zone Polaire</option></select>
                 <div class="edit-label">3. Axe X</div><select id="bi-x" class="edit-input" onchange="window.biDrawChart()"></select>
                 <div class="edit-label">Ordre des abscisses</div><select id="bi-sort" class="edit-input" onchange="window.biDrawChart()">
@@ -1652,6 +1658,23 @@
                 <div id="snow-zones-list" style="margin-top:10px;"></div>
                 <div id="snow-zones-total"></div>
             </div></details>
+            <!-- ===================================================================== -->
+            <!-- CHAPITRE 2.E.6 : CLIMAT                                               -->
+            <!--                                                                       -->
+            <!-- Tout ce qui parle du temps qu'il fait et du temps qu'il a fait était   -->
+            <!-- dispersé derrière le bouton « Outils » du bandeau supérieur, au milieu -->
+            <!-- de l'impression et des fiches de route. Les trois se répondent : la    -->
+            <!-- prévision dit ce que la nuit permet, l'historique ce que la saison a   -->
+            <!-- donné, les heures de froid ce que vingt saisons ont donné. Ils         -->
+            <!-- tiennent désormais ensemble, et la section se range comme les autres   -->
+            <!-- depuis les Paramètres (clé data-sec, CHAPITRE 2.E.5).                  -->
+            <!-- ===================================================================== -->
+            <details class="panel-section" data-sec="climat" open><summary>Climat</summary><div class="section-content" style="padding-top: 5px;">
+                <p style="font-size:11px; color:#666; margin:0 0 8px;">Le froid de la saison, celui des vingt dernières, et le temps des deux prochains jours.</p>
+                <button class="btn-action-primary" style="margin:0 0 6px; background:#16a085;" onclick="window.openClimatWorkspace()"><i class="fa-solid fa-icicles"></i> Heures de froid</button>
+                <button class="btn-action-primary" style="margin:0 0 6px; background:#f39c12;" onclick="window.openMeteoHistoryModal(true)"><i class="fa-solid fa-temperature-half"></i> Historique météo</button>
+                <button class="btn-action-primary" style="margin:0; background:#2980b9;" onclick="window.openMeteoWidget()"><i class="fa-solid fa-cloud-sun"></i> Outil météo (48 h)</button>
+            </div></details>
         </div>
 
         <div id="map-container">
@@ -1662,6 +1685,9 @@
             <div id="stock-workspace" style="display:none; position:absolute; top:0; left:0; right:0; bottom:0; z-index:10; background:#f4f6f8; overflow-y:auto; padding:20px; box-sizing:border-box;"></div>
             <div id="theme-list-workspace" style="display:none; position:absolute; top:0; left:0; right:0; bottom:0; z-index:10; background:#f4f6f8; overflow-y:auto; padding:20px; box-sizing:border-box;"></div>
             <div id="production-workspace" style="display:none; position:absolute; top:0; left:0; right:0; bottom:0; z-index:10; background:#f4f6f8; overflow-y:auto; padding:20px; box-sizing:border-box;"></div>
+            <!-- CHAPITRE 8.G — Heures de froid. Même emplacement que les autres outils : la place
+                 de la carte, jamais une fenêtre posée par-dessus. -->
+            <div id="climat-workspace" style="display:none; position:absolute; top:0; left:0; right:0; bottom:0; z-index:10; background:#f4f6f8; overflow-y:auto; padding:20px; box-sizing:border-box;"></div>
 
             <!-- ===================================================================== -->
             <!-- CHAPITRE 2.A.8 : LE PLAN DU RÉSEAU DE DIALOGUE                        -->
@@ -1831,7 +1857,7 @@
         window.rawEntretienVannes = [];
         window.drivePdfsData = {}; window.driveKmzData = {}; window.drivePhotos = {}; window.driveIcons = {};
         window.rawCalendarEvents = []; window.calendarEvents = []; window.calendarViewDate = new Date();
-        window.rawProduction = []; window.productionRows = []; window.prodSheetHeaders = []; window.prodEditingId = null;
+        window.rawProduction = []; window.rawProductionArchive = []; window.productionRows = []; window.prodSheetHeaders = []; window.prodEditingId = null;
         window.prodSearch = ''; window.prodSettingsOpen = false;
 
         // Recopie de l'identité de l'app dans l'écran de démarrage : un seul endroit à modifier pour
@@ -10069,6 +10095,7 @@
             }
 
             window.rawProduction = data.production || [];
+            window.rawProductionArchive = data.archive_production || [];
             if (window.parseProductionData) window.parseProductionData();
 
             window.setStep(5, "Analyse des Webcams...");
@@ -10327,6 +10354,8 @@
                     // L'analyse du vent et le plan du réseau occupent le même emplacement : choisir
                     // un thème les referme, sinon ils resteraient posés sur une carte invisible.
                     let ventWsEl = document.getElementById('vent-workspace'); if(ventWsEl) ventWsEl.style.display = 'none';
+                    let climatWsEl = document.getElementById('climat-workspace');
+                    if(climatWsEl && climatWsEl.style.display !== 'none') { climatWsEl.style.display = 'none'; if(window.froidDetruireGraphes) window.froidDetruireGraphes(); }
                     let reseauWsEl = document.getElementById('reseau-workspace');
                     if(window.mainTheme !== 'reseau' && reseauWsEl) reseauWsEl.style.display = 'none';
                     if(window.mainTheme === 'reseau') { if(listWsEl) listWsEl.style.display = 'none'; document.getElementById('map').style.display = 'none'; document.getElementById('atelier-workspace').style.display = 'none'; document.getElementById('stock-workspace').style.display = 'none'; if(reseauWsEl) reseauWsEl.style.display = 'block'; window.closeRightSidebar(); if(window.SimDialogue) window.SimDialogue.ouvrir(); }
@@ -12949,6 +12978,11 @@
             if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
             let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
             if (m) return m[3] + '-' + window.prodPad(parseInt(m[2], 10)) + '-' + window.prodPad(parseInt(m[1], 10));
+            // L'onglet des productions archivées, tenu à la main, abrège parfois l'année sur deux
+            // chiffres (« 13/11/24 »). new Date() n'en fait rien du tout : la ligne perdait sa date
+            // d'arrêt en silence. Deux chiffres valent donc 20xx — l'onglet commence en 2024.
+            m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2})$/);
+            if (m) return '20' + m[3] + '-' + window.prodPad(parseInt(m[2], 10)) + '-' + window.prodPad(parseInt(m[1], 10));
             let d = new Date(s);
             if (!isNaN(d.getTime())) return d.getFullYear() + '-' + window.prodPad(d.getMonth() + 1) + '-' + window.prodPad(d.getDate());
             return "";
@@ -13017,14 +13051,91 @@
                     saison: get('saison').toString().trim()
                 });
             }
+            // Les saisons closes viennent ensuite : l'onglet de la webapp fait foi là où les deux
+            // se recouvrent, il doit donc être lu en premier.
+            if (window.parseProductionArchive) {
+                let arch = window.parseProductionArchive();
+                if (arch.length) window.productionRows = window.productionRows.concat(arch);
+            }
             if (window.renderProdSeasonSelect) window.renderProdSeasonSelect();
+        };
+
+        /* ------------------------------------------------------------------------- */
+        /* 7.H.1.b — LES SAISONS DÉJÀ CLOSES                                          */
+        /*                                                                           */
+        /* « Production webapp » ne porte que la saison en cours. Les précédentes ont  */
+        /* été recopiées dans « archive production », qui n'est pas un tableau propre :*/
+        /* il n'a pas de colonne « saison », il porte des lignes de séparation         */
+        /* (« saison 25/26 » seule dans la première colonne), des lignes vides, et des */
+        /* identifiants répétés d'une ligne à l'autre.                                 */
+        /*                                                                           */
+        /* On ne cherche donc pas à le réparer, on le lit prudemment : une ligne ne     */
+        /* compte que si elle porte à la fois un numéro de production et une date       */
+        /* lisible, et la saison se déduit de cette date — à partir de juillet, la       */
+        /* saison porte l'année en cours et la suivante. Ces lignes sont en LECTURE      */
+        /* SEULE : leurs identifiants ne sont pas fiables, et l'application n'écrit      */
+        /* jamais dans cet onglet. Si une saison existe déjà dans l'onglet de la         */
+        /* webapp, c'est lui qui fait foi et l'archive est ignorée pour cette saison :    */
+        /* les deux portent les mêmes lignes le temps d'une recopie.                      */
+        /* ------------------------------------------------------------------------- */
+        window.prodSaisonDeDate = function(iso) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
+            let an = parseInt(iso.slice(0, 4), 10), mois = parseInt(iso.slice(5, 7), 10);
+            return mois >= 7 ? (an + '-' + (an + 1)) : ((an - 1) + '-' + an);
+        };
+
+        window.parseProductionArchive = function() {
+            let rows = window.rawProductionArchive || [];
+            let out = [];
+            if (rows.length < 2 || !rows[0]) return out;
+            let headers = rows[0].map(h => (h === null || h === undefined) ? "" : h.toString().trim());
+            let C = window.PROD_COLS, idx = {};
+            Object.keys(C).forEach(k => { idx[k] = window.prodFindIdx(headers, C[k]); });
+            if (idx.num === -1 || idx.date === -1) {
+                console.warn("Onglet « archive production » ignoré : ni numéro ni date reconnus.", headers);
+                return out;
+            }
+            // Les saisons déjà tenues par l'onglet de la webapp : l'archive n'a rien à y ajouter.
+            let dejaLa = {};
+            (window.productionRows || []).forEach(function(r) { if (!r.archive && r.saison) dejaLa[window.prodNorm(r.saison)] = 1; });
+            for (let i = 1; i < rows.length; i++) {
+                let row = rows[i] || [];
+                let get = function(k) { return (idx[k] > -1 && row[idx[k]] !== undefined && row[idx[k]] !== null) ? row[idx[k]] : ""; };
+                let num = window.prodNum(get('num'));
+                let date = window.prodToDateStr(get('date'));
+                if (!num || !date) continue;                       // séparateur, ligne vide, en-tête répété
+                let saison = window.prodSaisonDeDate(date);
+                if (!saison || dejaLa[window.prodNorm(saison)]) continue;
+                out.push({
+                    id: "", archive: true,
+                    num: num, date: date,
+                    hDeb: window.prodToTimeStr(get('hDeb')),
+                    dateFin: window.prodToDateStr(get('dateFin')),
+                    hFin: window.prodToTimeStr(get('hFin')),
+                    eau: window.prodNum(get('eau')),
+                    enneigeurs: window.prodNum(get('enneigeurs')),
+                    energie: window.prodNum(get('energie')),
+                    tempMoy: get('tempMoy') === "" ? "" : window.prodNum(get('tempMoy')),
+                    saison: saison
+                });
+            }
+            return out;
+        };
+
+        // Vrai quand la saison affichée ne vient que de l'archive : l'écran passe alors en lecture
+        // seule, parce qu'aucune de ses lignes ne peut être réécrite.
+        window.prodSaisonArchivee = function(saison) {
+            let rows = (window.productionRows || []).filter(function(r) { return (r.saison || '') === saison; });
+            return rows.length > 0 && rows.every(function(r) { return r.archive; });
         };
 
         window.prodSeasons = function() {
             let set = new Set();
             (window.productionRows || []).forEach(r => { if (r.saison) set.add(r.saison); });
             set.add(window.prodCurrentSeason());
-            return Array.from(set).sort();
+            // La plus récente en premier : c'est celle qu'on vient voir, et la liste compte
+            // désormais toutes les saisons archivées.
+            return Array.from(set).sort().reverse();
         };
         window.prodNextSeasonName = function() {
             let m = window.prodCurrentSeason().match(/(\d{4})\D+(\d{4})/);
@@ -13136,7 +13247,11 @@
             let debitGlobal = sumH > 0 ? sumEau / sumH : 0;
             let dev = (window.appSettings.prodSettings || {}).devise || '€';
 
-            let seasonOpts = window.prodSeasons().map(function(s) { return `<option value="${window.prodEsc(s)}"${s === saison ? ' selected' : ''}>${window.prodEsc(s)}</option>`; }).join('') + `<option value="__new__"><i class="fa-solid fa-plus"></i> Nouvelle saison…</option>`;
+            let seasonOpts = window.prodSeasons().map(function(s) { return `<option value="${window.prodEsc(s)}"${s === saison ? ' selected' : ''}>${window.prodEsc(s)}${window.prodSaisonArchivee(s) ? ' · archive' : ''}</option>`; }).join('') + `<option value="__new__"><i class="fa-solid fa-plus"></i> Nouvelle saison…</option>`;
+            // Une saison archivée se lit mais ne se modifie pas : l'onglet « archive production » est
+            // tenu à la main et l'application n'y écrit jamais. Les boutons d'écriture disparaissent
+            // plutôt que d'échouer au moment du clic.
+            let archivee = window.prodSaisonArchivee(saison);
 
             ws.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:10px; border-bottom:2px solid #2980b9; margin-bottom:15px; flex-wrap:wrap; gap:10px;">
@@ -13145,7 +13260,8 @@
                         <select onchange="window.setProductionSeason(this.value)" style="padding:8px; border-radius:6px; border:1px solid #ccc; font-size:12px; font-weight:bold; color:#2980b9; background:#fff;">${seasonOpts}</select>
                         <input type="text" id="prod-search" placeholder="N°, date..." value="${window.prodEsc(window.prodSearch || '')}" oninput="window.setProdSearch(this.value)" style="padding:8px; border-radius:6px; border:1px solid #ccc; width:130px; font-size:12px; font-weight:bold;">
                         <button onclick="window.toggleProdSettings()" title="Constantes de calcul" style="background:#34495e; color:white; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fa-solid fa-sliders"></i></button>
-                        <button onclick="window.openProductionForm()" style="background:#2980b9; color:white; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px; white-space:nowrap;"><i class="fa-solid fa-plus"></i> Nouvelle production</button>
+                        ${archivee ? '<span style="background:#ecf0f1; color:#7f8c8d; border:1px solid #d5dbdb; padding:7px 12px; border-radius:6px; font-size:11px; font-weight:bold;"><i class="fa-solid fa-lock"></i> Saison archivée</span>'
+                                   : '<button onclick="window.openProductionForm()" style="background:#2980b9; color:white; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px; white-space:nowrap;"><i class="fa-solid fa-plus"></i> Nouvelle production</button>'}
                     </div>
                 </div>
 
@@ -13157,7 +13273,8 @@
                         <div><span class="edit-label" style="font-size:10px;">Symbole monétaire</span><input type="text" id="prod-set-dev" value="${window.prodEsc(dev)}" class="edit-input" style="margin:2px 0 0; padding:6px; height:32px; box-sizing:border-box;" onchange="window.saveProdSettings()"></div>
                     </div>
                     <p style="font-size:11px; color:#7f8c8d; margin:12px 0 8px;">Le prix du kWh alimente les colonnes « cout kW/m3 d'eau » et « cout kW/prod ». Les valeurs déjà écrites dans le Sheet ne changent pas toutes seules : utilisez le bouton ci-dessous pour les réaligner sur le nouveau prix.</p>
-                    <button onclick="window.recalcProductionSeason(this)" style="background:#e67e22; color:white; border:none; padding:9px 14px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fa-solid fa-rotate"></i> Recalculer &amp; réécrire la saison ${window.prodEsc(saison)}</button>
+                    ${archivee ? '<i style="font-size:11px; color:#7f8c8d;">Saison archivée : les colonnes affichées sont recalculées à l\'écran, mais rien n\'est réécrit dans le classeur.</i>'
+                               : `<button onclick="window.recalcProductionSeason(this)" style="background:#e67e22; color:white; border:none; padding:9px 14px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fa-solid fa-rotate"></i> Recalculer &amp; réécrire la saison ${window.prodEsc(saison)}</button>`}
                 </div>
 
                 <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:15px;">
@@ -13172,7 +13289,9 @@
                 </div>
 
                 <div id="prod-table-scroll"></div>
-                <p style="font-size:11px; color:#7f8c8d; margin-top:10px;"><i class="fa-solid fa-lightbulb"></i> Cliquez sur une ligne pour la modifier dans le panneau de droite. Les colonnes bleutées sont calculées automatiquement.</p>`;
+                <p style="font-size:11px; color:#7f8c8d; margin-top:10px;"><i class="fa-solid fa-lightbulb"></i> ${archivee
+                    ? 'Saison reprise de l\'onglet « archive production » du classeur : elle se lit, se compare et s\'exporte, mais ne se modifie pas depuis l\'application.'
+                    : 'Cliquez sur une ligne pour la modifier dans le panneau de droite. Les colonnes bleutées sont calculées automatiquement.'}</p>`;
 
             let scroll = document.getElementById('prod-table-scroll');
             if (!shown.length) {
@@ -13184,9 +13303,11 @@
             let body = shown.map(function(r) {
                 let c = r.calc;
                 let cls = (window.prodEditingId && window.prodEditingId === r.id) ? ' class="prod-row-active"' : '';
-                let noId = r.id ? '' : ' title="Ligne sans identifiant : saisie directement dans le Sheet"';
-                return `<tr${cls}${noId} onclick="window.openProductionForm('${window.prodEsc(r.id)}', ${r.num})">
-                    <td><b>${r.num ? window.prodFmt(r.num, 0) : '—'}</b>${r.id ? '' : ' <span style="color:#e67e22;"><i class="fa-solid fa-triangle-exclamation"></i></span>'}</td>
+                let noId = r.archive ? ' title="Saison archivée : lecture seule"'
+                                     : (r.id ? '' : ' title="Ligne sans identifiant : saisie directement dans le Sheet"');
+                let clic = r.archive ? ' style="cursor:default;"' : ` onclick="window.openProductionForm('${window.prodEsc(r.id)}', ${r.num})"`;
+                return `<tr${cls}${noId}${clic}>
+                    <td><b>${r.num ? window.prodFmt(r.num, 0) : '—'}</b>${r.archive ? ' <span style="color:#95a5a6;" title="Archive, lecture seule"><i class="fa-solid fa-lock"></i></span>' : (r.id ? '' : ' <span style="color:#e67e22;"><i class="fa-solid fa-triangle-exclamation"></i></span>')}</td>
                     <td>${window.prodEsc(window.prodDateFr(r.date))}</td>
                     <td>${window.prodEsc(r.hDeb || '—')}</td>
                     <td>${window.prodEsc(window.prodDateFr(r.dateFin))}</td>
@@ -13260,6 +13381,10 @@
             if (id) row = (window.productionRows || []).find(function(r) { return r.id === id; });
             if (!row && !id && num !== undefined) row = (window.productionRows || []).find(function(r) { return r.saison === saison && r.num === num; });
 
+            // Une ligne archivée n'a pas d'identifiant fiable — l'onglet « archive production » en
+            // répète d'une ligne à l'autre — et l'application n'écrit pas dans cet onglet.
+            if (row && row.archive) { alert("Saison archivée : cette ligne vient de l'onglet « archive production », tenu à la main dans le classeur. Elle se lit mais ne se modifie pas depuis l'application."); return; }
+            if (window.prodSaisonArchivee && window.prodSaisonArchivee(saison) && !row && !id) { alert("La saison " + saison + " est archivée : on n'y ajoute pas de production. Choisissez la saison en cours pour saisir."); return; }
             if (id === '' && num !== undefined && !row) { alert("Cette ligne n'a pas d'identifiant : elle a été saisie directement dans le Google Sheet et ne peut pas être modifiée depuis l'application."); return; }
             if (row && !row.id) { alert("Cette ligne n'a pas d'identifiant : elle a été saisie directement dans le Google Sheet et ne peut pas être modifiée depuis l'application."); return; }
 
@@ -13465,6 +13590,10 @@
         };
 
         window.recalcProductionSeason = async function(btn) {
+            if (window.prodSaisonArchivee && window.prodSaisonArchivee(window.prodCurrentSeason())) {
+                alert("Saison archivée : l'application n'écrit pas dans l'onglet « archive production ».");
+                return;
+            }
             let saison = window.prodCurrentSeason();
             let rows = window.computeProductionSeason(saison).filter(function(r) { return r.id; });
             if (!rows.length) { alert("Aucune ligne enregistrée pour la saison " + saison + "."); return; }
@@ -14468,7 +14597,35 @@
             add('calendrier', "Calendrier",           "Onglets du classeur", function() { return window.rawCalendarEvents || []; });
             add('production', "Production de neige",  "Onglets du classeur", function() { return window.rawProduction || []; });
             add('hist',     "Météo Historique",       "Archive Open-Meteo",  function() { return (window.meteoHistData && window.meteoHistData.length) ? window.meteoHistData : (window.meteoHistClasseur || []); });
-            add('froid',    "Météo Froid",            "Onglets du classeur", function() { return window.meteoFroidData || []; });
+            add('froid',    "Heures de froid par saison", "Onglets du classeur", function() { return window.meteoFroidData || []; });
+            add('arch_prod', "Production archivée (brut)", "Onglets du classeur", function() { return window.rawProductionArchive || []; });
+
+            /* La production, toutes saisons confondues et COLONNE « saison » comprise. L'onglet
+               brut ne porte que la saison en cours et l'archive n'a pas de colonne de saison : sans
+               cette source, « Heures de froid par saison » n'avait rien à qui se croiser. Les
+               colonnes calculées (durée, débit, kWh/m³, coût) sont celles de l'écran Production. */
+            add('prod_all', "Production, toutes saisons", "Vues de l'application", function() {
+                let rows = (window.productionRows || []).slice();
+                if (!rows.length) return [];
+                let dev = (window.appSettings.prodSettings || {}).devise || '€';
+                let out = [['saison', 'Numéro de prod', 'date', 'date de fin', 'durée (h)', 'eau pompé (m³)',
+                            'Nbre enneigeur max', 'energie consommé (kWh)', 'tempé moy de prod (°C)',
+                            'débit moy (m³/h)', 'kWh/m³', 'kW', 'cout ' + dev, 'origine']];
+                rows.sort(function(a, b) { return (a.saison || '') < (b.saison || '') ? -1 : ((a.saison || '') > (b.saison || '') ? 1 : a.num - b.num); });
+                rows.forEach(function(r) {
+                    let c = window.computeProductionRow(r);
+                    out.push([r.saison || '', r.num, window.prodDateFr(r.date), window.prodDateFr(r.dateFin || r.date),
+                              Math.round(c.heures * 100) / 100, window.prodNum(r.eau), window.prodNum(r.enneigeurs),
+                              window.prodNum(r.energie), r.tempMoy === '' ? '' : window.prodNum(r.tempMoy),
+                              Math.round(c.debit * 10) / 10, Math.round(c.kwm3 * 100) / 100, Math.round(c.kw),
+                              Math.round(c.coutProd * 100) / 100, r.archive ? 'archive' : 'webapp']);
+                });
+                return out;
+            });
+
+            // La vraie rencontre des deux mondes : une ligne par production, la météo de ses heures.
+            // Vide tant qu'on ne l'a pas demandée saison par saison (CHAPITRE 8.A.0.c).
+            add('prod_meteo', "Production × météo réelle", "Vues de l'application", function() { return window.prodMeteoData || []; });
 
             // ---- Ce que la page affiche réellement, et qu'aucun onglet ne contient ----
             add('canons', "Canons affichés sur la carte", "Vues de l'application", function() {
@@ -14598,7 +14755,15 @@
         window.ANALYSE_KEYS = {
             canon: { label: "N° de canon", mots: ["n° regard", "n°regard", "n° de vanne", "numero de vanne", "canon", "regard", "enneigeur", "n° canon", "n°"] },
             date:  { label: "Date",        mots: ["date", "date debut", "date_debut", "jour", "date/heure"] },
-            piece: { label: "Référence de pièce", mots: ["ref", "reference", "n° piece", "numero piece", "piece", "article", "produit"] }
+            piece: { label: "Référence de pièce", mots: ["ref", "reference", "n° piece", "numero piece", "piece", "article", "produit"] },
+            /* Deux clés de plus, et ce sont celles qui manquaient le plus. La SAISON est la seule
+               qui relie les synthèses longues — heures de froid, consommation, production de vingt
+               ans — entre elles ; la PISTE est la seule qui relie le plan d'enneigement, les
+               objectifs et les enneigeurs. Elles sont déclarées ici, et le sélecteur de clé du
+               Centre d'analyse se construit depuis cette liste : en ajouter une plus tard ne
+               demande plus de toucher au HTML. */
+            saison: { label: "Saison", mots: ["saison", "saisons", "annee", "année"] },
+            piste:  { label: "Piste",  mots: ["piste", "pistes", "nom de piste", "secteur"] }
         };
         window.analyseNorm = function(v) { return (v === null || v === undefined ? '' : v.toString()).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, '').trim(); };
 
@@ -14786,9 +14951,172 @@
                      colA: A[0][ia], colB: hb[ib], cats: cats.length, catsShown: catsShown.length, err: "" };
         };
 
+        /* ------------------------------------------------------------------------- */
+        /* CHAPITRE 8.A.0.c — PRODUCTION × MÉTÉO RÉELLE                               */
+        /*                                                                           */
+        /* Croiser la production et la météo sur la DATE ne dit presque rien : une    */
+        /* production commence un soir et finit trois jours plus tard, et la journée   */
+        /* de son démarrage n'est pas la nuit où elle a travaillé. La jointure par     */
+        /* égalité de date, elle, ne rapproche que le jour du démarrage.               */
+        /*                                                                           */
+        /* On fabrique donc la seule source qui réponde vraiment : une ligne par      */
+        /* production, avec ce que la météo a fait PENDANT elle — d'une borne à        */
+        /* l'autre, heure par heure. Température humide moyenne et minimale, heures   */
+        /* passées sous le seuil, vent, neige tombée. C'est la mesure de ce qui a été  */
+        /* produit face à ce que le froid offrait, et aucun onglet du classeur ne la   */
+        /* contient.                                                                  */
+        /*                                                                           */
+        /* Le chargement est explicite, saison par saison : vingt saisons d'archive    */
+        /* horaire font deux cents mille lignes, et personne n'en a besoin d'un coup.  */
+        /* ------------------------------------------------------------------------- */
+        window.prodMeteoData = [];           // [en-têtes, ...lignes] cumulées par saison
+        window.prodMeteoEtat = { chargement: false, erreur: null, saisons: [] };
+        window.PROD_METEO_ENTETE = ['saison', 'Numéro de prod', 'date', 'date de fin', 'durée (h)',
+            'eau pompé (m³)', 'Nbre enneigeur max', 'energie consommé (kWh)', 'débit moy (m³/h)', 'kWh/m³',
+            'T° humide moy (°C)', 'T° humide mini (°C)', 'T° air moy (°C)', 'T° air mini (°C)',
+            'humidité moy (%)', 'vent moy (km/h)', 'rafale max (km/h)', 'neige tombée (cm)',
+            'heures sous le seuil', 'part sous le seuil (%)', 'heures relevées'];
+
+        window.prodMeteoCharger = async function(saison, btn) {
+            let rows = (window.productionRows || []).filter(function(r) { return (r.saison || '') === saison; });
+            if (!rows.length) { alert("Aucune ligne de production pour la saison " + saison + "."); return; }
+            // L'emprise réelle des productions, et non les dates de veille : on ne charge que ce
+            // qui sert. Un jour de marge de chaque côté couvre les arrêts après minuit.
+            let bornes = [];
+            rows.forEach(function(r) {
+                let a = window.prodDateTime(r.date, r.hDeb);
+                let b = window.prodDateTime(r.dateFin || r.date, r.hFin || r.hDeb);
+                if (a) bornes.push(a.getTime());
+                if (b) bornes.push(b.getTime());
+            });
+            if (!bornes.length) { alert("Aucune date exploitable dans les productions de " + saison + "."); return; }
+            let d0 = new Date(Math.min.apply(null, bornes)); d0.setDate(d0.getDate() - 1);
+            let d1 = new Date(Math.max.apply(null, bornes)); d1.setDate(d1.getDate() + 1);
+            let hier = window.meteoArchJour(window.meteoArchDecaler(-1));
+            let debut = window.meteoArchJour(d0), fin = window.meteoArchJour(d1);
+            if (fin > hier) fin = hier;
+            if (debut > fin) { alert("Les productions de " + saison + " sont trop récentes : l'archive météo s'arrête à hier."); return; }
+
+            let txt = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Chargement…'; }
+            window.prodMeteoEtat.chargement = true; window.prodMeteoEtat.erreur = null;
+            // meteoArchCharger pose son résultat dans meteoHistData, que la source « Météo
+            // Historique » lit : on lui rend ce qu'il y avait avant de passer.
+            let garde = window.meteoHistData;
+            let lignes = null;
+            try {
+                lignes = await window.meteoArchCharger(debut, fin, 'heure');
+                if (!lignes || lignes.length < 2) throw new Error(window.meteoArchEtat.erreur || 'aucune heure reçue');
+                window.prodMeteoConstruire(saison, rows, lignes);
+                if (window.prodMeteoEtat.saisons.indexOf(saison) === -1) window.prodMeteoEtat.saisons.push(saison);
+            } catch (e) {
+                window.prodMeteoEtat.erreur = e.message || String(e);
+                alert("Météo des productions " + saison + " : " + window.prodMeteoEtat.erreur);
+            } finally {
+                window.meteoHistData = garde;
+                window.prodMeteoEtat.chargement = false;
+                if (btn) { btn.disabled = false; btn.innerHTML = txt; }
+                if (window.renderAnalyseSourceSelects) window.renderAnalyseSourceSelects();
+                if (window.biLoadSource) window.biLoadSource();
+            }
+        };
+
+        /* Le bloc de chargement du Centre d'analyse. Il dit ce qui est déjà chargé — sans cela,
+           la source paraît vide sans qu'on sache si c'est faute de données ou faute d'avoir
+           demandé. */
+        window.renderProdMeteoCharge = function() {
+            let box = document.getElementById('bi-prodmeteo-wrap'); if (!box) return;
+            let a = (document.getElementById('bi-source') || {}).value;
+            let b = (document.getElementById('bi-source-b') || {}).value;
+            if (a !== 'prod_meteo' && b !== 'prod_meteo') { box.style.display = 'none'; return; }
+            box.style.display = 'block';
+            let saisons = (window.productionRows || []).reduce(function(acc, r) {
+                if (r.saison && acc.indexOf(r.saison) === -1) acc.push(r.saison); return acc;
+            }, []).sort().reverse();
+            if (!saisons.length) { box.innerHTML = '<i style="font-size:10px; color:#888;">Aucune saison de production connue.</i>'; return; }
+            let faites = window.prodMeteoEtat.saisons || [];
+            box.innerHTML = '<div style="font-size:10px; color:#5d6d7e; line-height:1.5; margin-bottom:6px;">'
+                + 'Une ligne par production, avec la météo de ses heures. À charger saison par saison.</div>'
+                + '<div style="display:flex; gap:5px; align-items:center;">'
+                + '<select id="bi-prodmeteo-saison" class="edit-input" style="margin:0; flex:1; padding:5px; font-size:11px;">'
+                + saisons.map(function(sa) { return '<option value="' + window.prodEsc(sa) + '">' + window.prodEsc(sa) + (faites.indexOf(sa) > -1 ? ' ✓' : '') + '</option>'; }).join('')
+                + '</select>'
+                + '<button onclick="window.prodMeteoCharger(document.getElementById(\'bi-prodmeteo-saison\').value, this)" '
+                + 'style="background:#16a085; color:#fff; border:none; padding:6px 9px; border-radius:4px; cursor:pointer; font-size:11px; font-weight:bold; white-space:nowrap;">'
+                + '<i class="fa-solid fa-cloud-arrow-down"></i> Charger</button></div>'
+                + (faites.length ? '<div style="font-size:10px; color:#16a085; margin-top:6px;"><i class="fa-solid fa-check"></i> Chargé : ' + faites.map(window.prodEsc).join(', ') + '</div>' : '')
+                + (window.prodMeteoEtat.erreur ? '<div style="font-size:10px; color:#c0392b; margin-top:6px;">' + window.prodEsc(window.prodMeteoEtat.erreur) + '</div>' : '');
+        };
+
+        window.prodMeteoConstruire = function(saison, rows, arch) {
+            let ent = arch[0];
+            let iTh = ent.indexOf(window.METEO_ARCH_TH);
+            let iT  = ent.indexOf('température (°C)');
+            let iH  = ent.indexOf('humidité (%)');
+            let iV  = ent.indexOf('vent (km/h)');
+            let iR  = ent.indexOf('rafales (km/h)');
+            let iN  = ent.indexOf('neige tombée (cm)');
+            // Les heures rangées par instant, pour pouvoir les découper par intervalle.
+            let heures = [];
+            for (let r = 1; r < arch.length; r++) {
+                let L = arch[r];
+                let j = L[0].toString().split('/');            // jj/mm/aaaa
+                let h = (L[1] || '00:00').toString().split(':');
+                if (j.length !== 3) continue;
+                let t = new Date(+j[2], +j[1] - 1, +j[0], +h[0] || 0, +h[1] || 0).getTime();
+                if (isNaN(t)) continue;
+                heures.push({ t: t, L: L });
+            }
+            heures.sort(function(a, b) { return a.t - b.t; });
+
+            let seuil = parseFloat(window.meteoCfg().seuilTH); if (isNaN(seuil)) seuil = -2.5;
+            if (!window.prodMeteoData.length) window.prodMeteoData = [window.PROD_METEO_ENTETE.slice()];
+            // Une saison rechargée remplace ses propres lignes : on ne les empile pas.
+            window.prodMeteoData = [window.prodMeteoData[0]].concat(
+                window.prodMeteoData.slice(1).filter(function(l) { return l[0] !== saison; }));
+
+            let moy = function(a) { return a.length ? a.reduce(function(x, y) { return x + y; }, 0) / a.length : ''; };
+            let arr = function(v, d) { return (v === '' || v === null || !isFinite(v)) ? '' : Math.round(v * Math.pow(10, d)) / Math.pow(10, d); };
+            let nb = function(v) { return (v === '' || v === null || v === undefined) ? null : window.prodNum(v); };
+
+            rows.sort(function(a, b) { return a.num - b.num; }).forEach(function(r) {
+                let c = window.computeProductionRow(r);
+                let a = window.prodDateTime(r.date, r.hDeb);
+                let b = (r.hFin || r.dateFin) ? window.prodDateTime(r.dateFin || r.date, r.hFin) : null;
+                if (a && b && b < a) b = new Date(b.getTime() + 86400000);
+                let dans = (a && b) ? heures.filter(function(x) { return x.t >= a.getTime() && x.t <= b.getTime(); }) : [];
+                let col = function(i) { return dans.map(function(x) { return nb(x.L[i]); }).filter(function(v) { return v !== null && isFinite(v); }); };
+                let ths = iTh > -1 ? col(iTh) : [], ts = iT > -1 ? col(iT) : [];
+                let sous = ths.filter(function(v) { return v <= seuil; }).length;
+                window.prodMeteoData.push([
+                    saison, r.num, window.prodDateFr(r.date), window.prodDateFr(r.dateFin || r.date),
+                    arr(c.heures, 2), window.prodNum(r.eau), window.prodNum(r.enneigeurs), window.prodNum(r.energie),
+                    arr(c.debit, 1), arr(c.kwm3, 2),
+                    ths.length ? arr(moy(ths), 2) : '', ths.length ? arr(Math.min.apply(null, ths), 1) : '',
+                    ts.length ? arr(moy(ts), 2) : '',  ts.length ? arr(Math.min.apply(null, ts), 1) : '',
+                    iH > -1 && col(iH).length ? arr(moy(col(iH)), 0) : '',
+                    iV > -1 && col(iV).length ? arr(moy(col(iV)), 1) : '',
+                    iR > -1 && col(iR).length ? arr(Math.max.apply(null, col(iR)), 1) : '',
+                    iN > -1 ? arr(col(iN).reduce(function(x, y) { return x + y; }, 0), 1) : '',
+                    sous, ths.length ? arr(100 * sous / ths.length, 0) : '', ths.length
+                ]);
+            });
+        };
+
         window.openBiMeteo = function() { document.getElementById('bi-meteo-modal').style.display='flex'; window.renderAnalyseSourceSelects(); window.biLoadSource(); };
 
         window.renderAnalyseSourceSelects = function() {
+            // Le sélecteur de clé vient de ANALYSE_KEYS, jamais du HTML : une clé de plus se
+            // déclare à un seul endroit.
+            let kSel = document.getElementById('bi-join-key');
+            if (kSel) {
+                let garde = kSel.value;
+                kSel.innerHTML = Object.keys(window.ANALYSE_KEYS).map(function(k) {
+                    return '<option value="' + k + '">' + window.ANALYSE_KEYS[k].label + '</option>';
+                }).join('');
+                if (garde) kSel.value = garde;
+            }
+            if (window.renderProdMeteoCharge) window.renderProdMeteoCharge();
             let srcs = window.analyseSources();
             let groupes = [];
             srcs.forEach(function(s) { if (groupes.indexOf(s.groupe) === -1) groupes.push(s.groupe); });
@@ -14796,6 +15124,10 @@
                 return `<optgroup label="${g}">` + srcs.filter(function(s) { return s.groupe === g; })
                     .map(function(s) {
                         let n = window.analyseGetRows(s.key).length;
+                        // « Production × météo réelle » commence forcément vide : elle se fabrique à
+                        // la demande. La griser reviendrait à interdire de la choisir, donc à rendre
+                        // son bouton de chargement inatteignable.
+                        if (n < 2 && s.key === 'prod_meteo') return `<option value="${s.key}">${s.label} (à charger)</option>`;
                         return `<option value="${s.key}"${n < 2 ? ' disabled' : ''}>${s.label}${n < 2 ? ' (vide)' : ' (' + (n - 1) + ')'}</option>`;
                     }).join('') + `</optgroup>`;
             }).join('');
@@ -14833,6 +15165,7 @@
             let info = document.getElementById('bi-join-info');
             let data;
             let boxCnt = document.getElementById('bi-count-wrap');
+            if (window.renderProdMeteoCharge) window.renderProdMeteoCharge();
             if (srcB && srcB !== src) {
                 if (boxCnt) boxCnt.style.display = 'block';
                 window.renderAnalyseCountCol(srcB);
@@ -17124,7 +17457,7 @@
         window.openAnalyseVent = function() {
             let ws = document.getElementById('vent-workspace'); if (!ws) return;
             // Les autres plans de travail cèdent la place, exactement comme au changement de thème.
-            ['atelier-workspace', 'stock-workspace', 'theme-list-workspace', 'production-workspace', 'reseau-workspace'].forEach(function(k) {
+            ['atelier-workspace', 'stock-workspace', 'theme-list-workspace', 'production-workspace', 'reseau-workspace', 'climat-workspace'].forEach(function(k) {
                 let el = document.getElementById(k); if (el) el.style.display = 'none';
             });
             let mp = document.getElementById('map'); if (mp) mp.style.display = 'none';
@@ -17174,6 +17507,801 @@
             if (!f || e.source !== f.contentWindow) return;
             if (e.data && e.data.type === 'aero-pret') window.envoyerCanonsVent();
         });
+
+        /* ========================================================================= */
+        /* CHAPITRE 8.G : CLIMAT — RÉPARTITION DES HEURES DE FROID                    */
+        /* ------------------------------------------------------------------------- */
+        /* L'onglet « repartition heure de froid » porte une ligne par saison depuis  */
+        /* 2005 : les heures passées dans chaque tranche de température humide, la    */
+        /* moyenne de la saison, l'eau pompée, l'énergie, la neige naturelle, les     */
+        /* dates de veille et d'ouverture. C'est le seul endroit du classeur où une   */
+        /* saison tient en une ligne — et c'est donc la mémoire longue de la station. */
+        /*                                                                           */
+        /* Deux choses manquaient. Il n'y avait aucun moyen de le LIRE : vingt ans    */
+        /* de chiffres alignés dans un tableur ne disent rien, alors que la même      */
+        /* saison dessinée sur l'histogramme des tranches se compare d'un coup d'œil  */
+        /* à la moyenne des vingt précédentes. Et il n'y avait aucun moyen de le       */
+        /* REMPLIR depuis l'application : la saison en cours restait à compter à la   */
+        /* main.                                                                      */
+        /*                                                                           */
+        /* On fait les deux, et on les fait séparément. L'application PROPOSE un      */
+        /* calcul — les tranches sont comptées heure par heure sur l'archive ERA5     */
+        /* (CHAPITRE 8.B.2) avec la même température humide que la prévision, l'eau   */
+        /* et l'énergie viennent des lignes de production — mais elle n'écrit rien    */
+        /* d'elle-même. Trois colonnes face à face : ce que dit le classeur, ce que    */
+        /* calcule l'application, ce qu'on retient. C'est la leçon du cumul d'eau qui  */
+        /* se comptait deux fois : un chiffre calculé qui s'enregistre tout seul       */
+        /* devient faux sans que personne le voie.                                     */
+        /* ========================================================================= */
+
+        /* Les douze tranches, dans l'ordre et avec les bornes qui servent à les compter.
+           Une heure va dans la tranche telle que min < t <= max ; au-dessus de zéro et
+           au-dessous de -20 les deux tranches extrêmes absorbent le reste, exactement
+           comme le fait le classeur depuis vingt ans. */
+        window.FROID_BANDES = [
+            { col: '>0',        min: 0,          max: Infinity,  nom: '> 0',       coul: '#d5dbdb' },
+            { col: '0/-1',      min: -1,         max: 0,         nom: '0 / -1',    coul: '#aed6f1' },
+            { col: '(-1/-2)',   min: -2,         max: -1,        nom: '-1 / -2',   coul: '#85c1e9' },
+            { col: '(-2/-3)',   min: -3,         max: -2,        nom: '-2 / -3',   coul: '#5dade2' },
+            { col: '(-3/-4)',   min: -4,         max: -3,        nom: '-3 / -4',   coul: '#3498db' },
+            { col: '(-4/-5)',   min: -5,         max: -4,        nom: '-4 / -5',   coul: '#2e86c1' },
+            { col: '(-5/-6)',   min: -6,         max: -5,        nom: '-5 / -6',   coul: '#2874a6' },
+            { col: '(-6/-8)',   min: -8,         max: -6,        nom: '-6 / -8',   coul: '#21618c' },
+            { col: '(-8/-10)',  min: -10,        max: -8,        nom: '-8 / -10',  coul: '#1b4f72' },
+            { col: '(-10/-12)', min: -12,        max: -10,       nom: '-10 / -12', coul: '#154360' },
+            { col: '(-12/-15)', min: -15,        max: -12,       nom: '-12 / -15', coul: '#0d2d3f' },
+            { col: '(-15/-20)', min: -Infinity,  max: -15,       nom: '-15 / -20', coul: '#06161f' }
+        ];
+
+        /* Les autres colonnes de la ligne de saison. « calc » dit si l'application sait
+           proposer une valeur : les dates d'ouverture du domaine, elles, ne se devinent pas. */
+        window.FROID_CHAMPS = [
+            { col: 'temp hum moy',               nom: 'T° humide moyenne',   unite: '°C',   dec: 2, calc: 'tempHum' },
+            { col: 'temp seche moy',             nom: 'T° sèche moyenne',    unite: '°C',   dec: 2, calc: 'tempSeche' },
+            { col: 'date début veille',          nom: 'Début de veille',     type: 'date' },
+            { col: 'date fin veille',            nom: 'Fin de veille',       type: 'date' },
+            { col: 'Nbrs de jour en veille',     nom: 'Jours de veille',     unite: 'j',    dec: 0, calc: 'jours' },
+            { col: 'total H',                    nom: 'Heures surveillées',  unite: 'h',    dec: 0, calc: 'totalH' },
+            { col: 'prod total en m3',           nom: 'Eau pompée',          unite: 'm³',   dec: 0, calc: 'eau' },
+            { col: 'tps de fonctionnement en h', nom: 'Fonctionnement',      type: 'duree',         calc: 'fonctTxt' },
+            { col: 'tps de fonctionnement  /10', nom: 'Fonctionnement déc.', unite: 'h',    dec: 2, calc: 'fonctH' },
+            { col: 'débit moyen / h',            nom: 'Débit moyen',         unite: 'm³/h', dec: 2, calc: 'debit' },
+            { col: 'consommation elec en kW',    nom: 'Énergie',             unite: 'kWh',  dec: 0, calc: 'energie' },
+            { col: 'cumul neige naturelle ',     nom: 'Neige naturelle',     unite: 'cm',   dec: 0, calc: 'neige' },
+            { col: 'Nbrs de jours de neige',     nom: 'Jours de neige',      unite: 'j',    dec: 0, calc: 'joursNeige' },
+            { col: 'ouverture station',          nom: 'Ouverture station',   type: 'date' },
+            { col: 'fin de saison',              nom: 'Fin de saison',       type: 'date' },
+            { col: "Nbrs de jours d'ouv",        nom: "Jours d'ouverture",   unite: 'j',    dec: 0 }
+        ];
+
+        window.froidSaison = null;           // saison affichée ; null = celle de la production
+        window.froidComparees = [];          // saisons superposées sur l'histogramme
+        window.froidCalc = null;             // dernier calcul proposé { saison, bandes, ... }
+        window.froidRetenu = {};             // colonne -> valeur corrigée à la main
+        window.froidEtat = { chargement: false, erreur: null, resume: '' };
+        window.froidGraphes = {};
+        window.froidSaisieOuverte = false;
+
+        window.froidNorm = function(v) {
+            return (v === null || v === undefined ? '' : v.toString())
+                .toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+        };
+        // La ligne « 2005-2006 » du classeur s'écrit parfois « 2005-2006 », parfois «  2006-2007 ».
+        window.froidCle = function(v) { return window.froidNorm(v).replace(/\s/g, ''); };
+
+        // Les en-têtes du classeur portent des espaces en trop (« cumul neige naturelle  », « tps de
+        // fonctionnement  /10 ») : on compare d'abord à l'identique, puis sans aucune ponctuation.
+        window.froidFindIdx = function(entetes, nom) {
+            let cible = window.froidNorm(nom);
+            let i = (entetes || []).findIndex(function(h) { return window.froidNorm(h) === cible; });
+            if (i > -1) return i;
+            let squash = function(s) { return window.froidNorm(s).replace(/[^a-z0-9]/g, ''); };
+            let c2 = squash(nom);
+            if (!c2) return -1;
+            return (entetes || []).findIndex(function(h) { return squash(h) !== '' && squash(h) === c2; });
+        };
+
+        /* Lecture de l'onglet. La ligne « Moyennes » est mise à part : c'est une synthèse du
+           classeur, pas une saison, et la laisser dans la liste la ferait apparaître dans le
+           sélecteur comme une année de plus. */
+        window.froidLire = function() {
+            let rows = window.meteoFroidData || [];
+            let out = { entetes: [], saisons: [], moyennes: null, parSaison: {} };
+            if (rows.length < 2 || !rows[0]) return out;
+            out.entetes = rows[0].map(function(h) { return h === null || h === undefined ? '' : h.toString(); });
+            let iSaison = window.froidFindIdx(out.entetes, 'saisons');
+            if (iSaison === -1) iSaison = window.froidFindIdx(out.entetes, 'saison');
+            if (iSaison === -1) return out;
+            for (let r = 1; r < rows.length; r++) {
+                let row = rows[r] || [];
+                let nom = (row[iSaison] === null || row[iSaison] === undefined) ? '' : row[iSaison].toString().trim();
+                if (!nom) continue;
+                let o = { nom: nom, ligne: row, iSaison: iSaison };
+                if (window.froidCle(nom) === 'moyennes') { out.moyennes = o; continue; }
+                out.saisons.push(nom);
+                out.parSaison[window.froidCle(nom)] = o;
+            }
+            // Du plus récent au plus ancien : c'est la saison en cours qu'on vient voir.
+            out.saisons.sort(function(a, b) { return a < b ? 1 : (a > b ? -1 : 0); });
+            return out;
+        };
+
+        window.froidValeur = function(o, colonne) {
+            if (!o) return '';
+            let T = window.froidTable || window.froidLire();
+            let i = window.froidFindIdx(T.entetes, colonne);
+            if (i === -1) return '';
+            let v = o.ligne[i];
+            return (v === null || v === undefined) ? '' : v;
+        };
+        window.froidNum = function(v) { return window.prodNum(v); };
+
+        /* Une durée du classeur (« 450:11:55 ») n'arrive pas comme un texte : Sheets la compte en
+           jours depuis le 30 décembre 1899 et la webapp la reçoit en date ISO, « 1899-12-31T18:31:39Z ».
+           Affichée telle quelle, elle est illisible ; lue comme une heure, elle perd tout ce qui
+           dépasse vingt-quatre heures — et une saison de production en dépasse largement. On
+           mesure donc l'écart à ce 30 décembre 1899 pris dans le MÊME fuseau que le navigateur :
+           à cette date Paris était encore à l'heure solaire, décalée de neuf minutes, et c'est
+           précisément ce décalage qui fausse tout calcul fait en UTC. */
+        window.froidDuree = function(v) {
+            if (v === null || v === undefined || v === '') return null;
+            let s = v.toString().trim();
+            if (!s) return null;
+            let m = s.match(/^(\d+):([0-5]?\d)(?::([0-5]?\d))?$/);
+            if (m) return (+m[1]) + (+m[2]) / 60 + (m[3] ? (+m[3]) / 3600 : 0);
+            if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+                let d = new Date(s);
+                if (isNaN(d.getTime())) return null;
+                let base = new Date(1899, 11, 30, 0, 0, 0, 0).getTime();
+                let h = (d.getTime() - base) / 3600000;
+                return (h >= 0 && h < 100000) ? h : null;
+            }
+            let n = window.prodNum(s);
+            return isFinite(n) && n !== 0 ? n : null;
+        };
+        window.froidDureeTxt = function(v) {
+            let h = window.froidDuree(v);
+            if (h === null) return '—';
+            let sec = Math.round(h * 3600);
+            return Math.floor(sec / 3600) + ':' + window.prodPad(Math.floor((sec % 3600) / 60)) + ':' + window.prodPad(sec % 60);
+        };
+
+        window.froidSaisonCourante = function() {
+            if (window.froidSaison) return window.froidSaison;
+            let T = window.froidTable || window.froidLire();
+            let p = window.prodCurrentSeason();
+            if (T.parSaison[window.froidCle(p)]) return T.parSaison[window.froidCle(p)].nom;
+            return T.saisons.length ? T.saisons[0] : p;
+        };
+
+        /* Les deux bornes de la période surveillée. Celles du classeur d'abord — c'est le
+           nivoculteur qui décide quand la veille commence —, sinon du 1er novembre au 2 avril,
+           les dates de repli que la station emploie depuis toujours. */
+        window.froidPeriode = function(saison) {
+            let T = window.froidTable || window.froidLire();
+            let o = T.parSaison[window.froidCle(saison)];
+            let iso = function(v) {
+                if (!v) return '';
+                let s = window.prodToDateStr(v);
+                return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+            };
+            let d = o ? iso(window.froidValeur(o, 'date début veille')) : '';
+            let f = o ? iso(window.froidValeur(o, 'date fin veille')) : '';
+            let m = (saison || '').match(/(\d{4})\D+(\d{4})/);
+            if (!d && m) d = m[1] + '-11-01';
+            if (!f && m) f = m[2] + '-04-02';
+            // Jamais au-delà d'hier : l'archive ne sait rien de demain, et une fin de saison
+            // encore à venir ferait compter des heures qui n'existent pas.
+            let hier = window.meteoArchJour(window.meteoArchDecaler(-1));
+            if (f > hier) f = hier;
+            return { debut: d, fin: f };
+        };
+
+        window.froidJoursEntre = function(debut, fin) {
+            if (!debut || !fin) return 0;
+            let a = new Date(debut + 'T00:00:00'), b = new Date(fin + 'T00:00:00');
+            if (isNaN(a.getTime()) || isNaN(b.getTime()) || b < a) return 0;
+            return Math.round((b - a) / 86400000) + 1;
+        };
+
+        window.froidBandeDe = function(t) {
+            if (t === null || t === undefined || isNaN(t)) return -1;
+            for (let i = 0; i < window.FROID_BANDES.length; i++) {
+                let b = window.FROID_BANDES[i];
+                if (t > b.min && t <= b.max) return i;
+            }
+            return -1;
+        };
+
+        /* ------------------------------------------------------------------------- */
+        /* 8.G.1 — LE CALCUL PROPOSÉ                                                  */
+        /*                                                                           */
+        /* Les tranches sont comptées sur l'archive horaire : une heure, une unité,   */
+        /* dans la tranche de SA température humide. C'est exactement la définition   */
+        /* que le classeur applique à la main depuis 2005, et elle se vérifie — la    */
+        /* somme des tranches doit retomber sur « total H ».                          */
+        /* ------------------------------------------------------------------------- */
+        window.froidCalculer = async function(saison) {
+            let per = window.froidPeriode(saison);
+            if (!per.debut || !per.fin) { window.froidEtat.erreur = "Période de veille introuvable pour cette saison."; return null; }
+            window.froidEtat.chargement = true; window.froidEtat.erreur = null;
+            window.renderClimatWorkspace();
+            let lignes = null;
+            try {
+                lignes = await window.meteoArchCharger(per.debut, per.fin, 'heure');
+            } catch (e) { window.froidEtat.erreur = e.message || String(e); }
+            window.froidEtat.chargement = false;
+            if (!lignes || lignes.length < 2) {
+                window.froidEtat.erreur = window.meteoArchEtat.erreur || "Aucune heure reçue pour cette période.";
+                window.renderClimatWorkspace();
+                return null;
+            }
+            // Colonnes de l'archive, retrouvées par leur nom : l'ordre de METEO_ARCH_CHAMPS
+            // peut changer sans casser le comptage.
+            let ent = lignes[0];
+            let iTh = ent.indexOf(window.METEO_ARCH_TH);
+            let iT  = ent.indexOf('température (°C)');
+            let iN  = ent.indexOf('neige tombée (cm)');
+            let iD  = 0;
+            let bandes = window.FROID_BANDES.map(function() { return 0; });
+            let sTh = 0, nTh = 0, sT = 0, nT = 0, neige = 0, heures = 0;
+            let neigeJour = {};
+            for (let r = 1; r < lignes.length; r++) {
+                let L = lignes[r];
+                heures++;
+                let th = iTh > -1 ? window.froidNum(L[iTh]) : NaN;
+                if (iTh > -1 && L[iTh] !== '' && L[iTh] !== null) {
+                    let b = window.froidBandeDe(th);
+                    if (b > -1) bandes[b]++;
+                    sTh += th; nTh++;
+                }
+                if (iT > -1 && L[iT] !== '' && L[iT] !== null) { sT += window.froidNum(L[iT]); nT++; }
+                if (iN > -1 && L[iN] !== '' && L[iN] !== null) {
+                    let cm = window.froidNum(L[iN]);
+                    neige += cm;
+                    let j = L[iD];
+                    neigeJour[j] = (neigeJour[j] || 0) + cm;
+                }
+            }
+            // Un jour de neige, c'est un jour où il en est tombé de quoi se voir : moins d'un
+            // centimètre sur la journée est du bruit de modèle, pas une chute de neige.
+            let joursNeige = Object.keys(neigeJour).filter(function(j) { return neigeJour[j] >= 1; }).length;
+
+            // Eau, énergie et temps de fonctionnement : ils sont dans les lignes de production,
+            // pas dans la météo. Les saisons archivées comptent autant que la saison en cours.
+            let prod = (window.productionRows || []).filter(function(r) { return window.froidCle(r.saison) === window.froidCle(saison); });
+            let eau = 0, energie = 0, fonctH = 0;
+            prod.forEach(function(r) {
+                eau += window.prodNum(r.eau);
+                energie += window.prodNum(r.energie);
+                fonctH += window.computeProductionRow(r).heures;
+            });
+
+            let hms = function(h) {
+                if (!isFinite(h) || h <= 0) return '';
+                let s = Math.round(h * 3600);
+                return Math.floor(s / 3600) + ':' + window.prodPad(Math.floor((s % 3600) / 60)) + ':' + window.prodPad(s % 60);
+            };
+            let arr = function(v, d) { return isFinite(v) ? Math.round(v * Math.pow(10, d)) / Math.pow(10, d) : ''; };
+
+            window.froidCalc = {
+                saison: saison, debut: per.debut, fin: per.fin,
+                bandes: bandes,
+                totalH: heures,
+                jours: window.froidJoursEntre(per.debut, per.fin),
+                tempHum: nTh ? arr(sTh / nTh, 2) : '',
+                tempSeche: nT ? arr(sT / nT, 2) : '',
+                neige: arr(neige, 0),
+                joursNeige: joursNeige,
+                eau: arr(eau, 0),
+                energie: arr(energie, 0),
+                fonctH: arr(fonctH, 2),
+                fonctTxt: hms(fonctH),
+                debit: fonctH > 0 ? arr(eau / fonctH, 2) : '',
+                nbProd: prod.length,
+                source: window.meteoArchEtat.resume || ''
+            };
+            window.froidEtat.resume = heures + ' heure(s) comptée(s) du ' + window.prodDateFr(per.debut)
+                + ' au ' + window.prodDateFr(per.fin) + ' · ' + (window.froidCalc.source || 'archive');
+            window.froidSaisieOuverte = true;
+            window.renderClimatWorkspace();
+            return window.froidCalc;
+        };
+
+        /* ------------------------------------------------------------------------- */
+        /* 8.G.2 — ENREGISTREMENT                                                     */
+        /*                                                                           */
+        /* On n'envoie que les cases effectivement remplies dans le formulaire, et    */
+        /* sous le nom EXACT de la colonne du classeur. Le serveur écrit par nom      */
+        /* d'en-tête et ignore ce qu'il ne reconnaît pas : une colonne déplacée dans  */
+        /* le classeur ne peut pas faire écrire une valeur au mauvais endroit.        */
+        /* ------------------------------------------------------------------------- */
+        window.froidEnregistrer = async function(btn) {
+            let saison = window.froidSaisonCourante();
+            let valeurs = {};
+            let lus = 0;
+            let prendre = function(col, numerique) {
+                let el = document.getElementById('froid-in-' + window.froidIdCol(col));
+                if (!el) return;
+                let v = el.value;
+                if (v === null || v === undefined || v.toString().trim() === '') return;
+                valeurs[col] = numerique ? window.froidNum(v) : v.toString().trim();
+                lus++;
+            };
+            window.FROID_BANDES.forEach(function(b) { prendre(b.col, true); });
+            window.FROID_CHAMPS.forEach(function(c) { prendre(c.col, !c.type); });
+            if (!lus) { alert("Rien a enregistrer : toutes les cases de la colonne « retenu » sont vides."); return; }
+            let txt = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Enregistrement...'; }
+            try {
+                let rep = await window.apiPost({ action: 'save_froid', saison: saison, valeurs: valeurs });
+                let js = await rep.json();
+                if (js.status !== 'success') throw new Error(js.message || js.msg || 'refus du serveur');
+                // Le classeur ne sera relu qu'au prochain demarrage : on reporte les memes valeurs
+                // dans la copie locale, pour que l'ecran dise ce que le classeur dit desormais.
+                window.froidReporterLocalement(saison, valeurs);
+                window.froidTable = window.froidLire();
+                window.froidRetenu = {};
+                alert("Saison " + saison + " enregistree dans « " + (js.feuille || 'repartition heure de froid') + " »."
+                    + (js.creee ? "\nLa ligne n'existait pas : elle a ete ajoutee." : "")
+                    + (js.ignorees && js.ignorees.length ? "\nColonnes introuvables, non ecrites : " + js.ignorees.join(', ') : ""));
+            } catch (e) {
+                alert("Enregistrement refuse : " + (e.message || e));
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = txt; }
+                window.renderClimatWorkspace();
+            }
+        };
+
+        /* Report local apres ecriture. La ligne absente est creee comme le serveur vient de le
+           faire, pour que la saison apparaisse dans le selecteur sans attendre un redemarrage. */
+        window.froidReporterLocalement = function(saison, valeurs) {
+            let rows = window.meteoFroidData || [];
+            if (rows.length < 1 || !rows[0]) return;
+            let ent = rows[0];
+            let iSaison = window.froidFindIdx(ent, 'saisons');
+            if (iSaison === -1) iSaison = window.froidFindIdx(ent, 'saison');
+            if (iSaison === -1) return;
+            let ligne = null;
+            for (let r = 1; r < rows.length; r++) {
+                let v = (rows[r] || [])[iSaison];
+                if (window.froidCle(v) === window.froidCle(saison)) { ligne = rows[r]; break; }
+            }
+            if (!ligne) {
+                ligne = new Array(ent.length).fill('');
+                ligne[iSaison] = saison;
+                rows.push(ligne);
+            }
+            while (ligne.length < ent.length) ligne.push('');
+            Object.keys(valeurs).forEach(function(col) {
+                let i = window.froidFindIdx(ent, col);
+                if (i > -1 && i !== iSaison) ligne[i] = valeurs[col];
+            });
+        };
+
+        window.froidIdCol = function(col) { return window.froidNorm(col).replace(/[^a-z0-9]/g, '_'); };
+        window.froidReprendreCalcul = function() {
+            if (!window.froidCalc) return;
+            let C = window.froidCalc;
+            // La valeur est posée dans la case ET retenue : sans cela, le moindre réaffichage
+            // (une saison superposée, un clic sur le tableau) effaçait tout ce qui venait d'être
+            // recopié, et il fallait recommencer.
+            let poser = function(col, v) {
+                if (v === '' || v === null || v === undefined) return;
+                window.froidRetenu[col] = v.toString();
+                let el = document.getElementById('froid-in-' + window.froidIdCol(col));
+                if (el) el.value = v;
+            };
+            window.FROID_BANDES.forEach(function(b, i) { poser(b.col, C.bandes[i]); });
+            window.FROID_CHAMPS.forEach(function(c) { if (c.calc && C[c.calc] !== undefined) poser(c.col, C[c.calc]); });
+            poser('date début veille', window.prodDateFr(C.debut));
+            poser('date fin veille', window.prodDateFr(C.fin));
+        };
+
+        window.froidBasculerSaisie = function() {
+            window.froidSaisieOuverte = !window.froidSaisieOuverte;
+            window.renderClimatWorkspace();
+        };
+        window.setFroidSaison = function(v) {
+            window.froidSaison = v;
+            window.froidCalc = null; window.froidRetenu = {}; window.froidEtat.erreur = null; window.froidEtat.resume = '';
+            window.renderClimatWorkspace();
+        };
+        window.froidBasculerComparaison = function(nom) {
+            let i = window.froidComparees.indexOf(nom);
+            if (i > -1) window.froidComparees.splice(i, 1); else window.froidComparees.push(nom);
+            window.renderClimatWorkspace();
+        };
+
+        /* ------------------------------------------------------------------------- */
+        /* 8.G.3 — LE PLAN DE TRAVAIL                                                 */
+        /*                                                                           */
+        /* Comme le Banc d'essais, la Production ou l'Analyse du vent : l'outil prend */
+        /* la place de la carte, avec les boutons de la GMAO et un retour à la carte. */
+        /* Pas de fenêtre flottante — il y en a eu, elles débordaient sur téléphone.  */
+        /* ------------------------------------------------------------------------- */
+        window.openClimatWorkspace = function() {
+            let ws = document.getElementById('climat-workspace'); if (!ws) return;
+            ['atelier-workspace', 'stock-workspace', 'theme-list-workspace', 'production-workspace',
+             'reseau-workspace', 'vent-workspace'].forEach(function(k) {
+                let el = document.getElementById(k); if (el) el.style.display = 'none';
+            });
+            let mp = document.getElementById('map'); if (mp) mp.style.display = 'none';
+            if (window.closeRightSidebar) window.closeRightSidebar();
+            let sb = document.getElementById('sidebar'); if (sb) sb.classList.add('collapsed');
+            ws.style.display = 'block';
+            window.renderClimatWorkspace();
+        };
+        window.fermerClimatWorkspace = function() {
+            let ws = document.getElementById('climat-workspace'); if (ws) ws.style.display = 'none';
+            window.froidDetruireGraphes();
+            let mp = document.getElementById('map');
+            let plans = ['atelier', 'stock', 'production', 'reseau'];
+            if (mp && plans.indexOf(window.mainTheme) === -1) {
+                mp.style.display = '';
+                if (window.map) setTimeout(function() { window.map.invalidateSize(); }, 60);
+            } else {
+                let r = document.querySelector('input[name="main_theme"][value="' + window.mainTheme + '"]');
+                if (r) { r.checked = true; r.dispatchEvent(new Event('change')); }
+            }
+        };
+        window.froidDetruireGraphes = function() {
+            Object.keys(window.froidGraphes).forEach(function(k) {
+                try { window.froidGraphes[k].destroy(); } catch (e) {}
+                delete window.froidGraphes[k];
+            });
+        };
+
+        // Les heures de la saison, tranche par tranche, telles que le classeur les porte.
+        window.froidBandesDe = function(nom) {
+            let T = window.froidTable || window.froidLire();
+            let o = T.parSaison[window.froidCle(nom)] || (window.froidCle(nom) === 'moyennes' ? T.moyennes : null);
+            if (!o) return null;
+            let vide = true;
+            let vals = window.FROID_BANDES.map(function(b) {
+                let v = window.froidValeur(o, b.col);
+                if (v !== '' && v !== null && v !== undefined) vide = false;
+                return window.froidNum(v);
+            });
+            return vide ? null : vals;
+        };
+        // Heures passées SOUS chaque seuil : c'est la lecture utile. « Combien d'heures sous -3 »
+        // décide d'un programme de nuit ; « combien d'heures entre -3 et -4 » ne décide de rien.
+        window.froidCumulSous = function(vals) {
+            // Heures au-dessous de chaque borne : la queue de la distribution, cumulee depuis le
+            // bas. La borne k est le haut de la tranche k ; on additionne donc tout ce qui suit.
+            let seuils = [], cumul = [];
+            for (let k = 1; k < window.FROID_BANDES.length; k++) {
+                let somme = 0;
+                for (let i = k; i < vals.length; i++) somme += vals[i];
+                seuils.push(window.FROID_BANDES[k].max);
+                cumul.push(Math.round(somme));
+            }
+            return { seuils: seuils, cumul: cumul };
+        };
+
+        window.renderClimatWorkspace = function() {
+            let ws = document.getElementById('climat-workspace'); if (!ws) return;
+            window.froidTable = window.froidLire();
+            let T = window.froidTable;
+            ws.style.paddingTop = '75px';
+
+            if (!T.entetes.length) {
+                ws.innerHTML = window.froidEntete('—')
+                    + `<div style="background:#fff; border:1px solid #f5c6cb; border-left:4px solid #e74c3c; border-radius:8px; padding:18px; color:#922b21;">
+                        <b>L'onglet des heures de froid n'est pas arrivé.</b>
+                        <p style="font-size:12px; margin:8px 0 0; color:#7f8c8d;">L'application cherche dans le classeur un onglet dont le nom contient « froid »
+                        (« repartition heure de froid »), avec une colonne « saisons ». Vérifiez le nom de l'onglet, puis rouvrez l'application.</p>
+                    </div>`;
+                return;
+            }
+
+            let saison = window.froidSaisonCourante();
+            let o = T.parSaison[window.froidCle(saison)];
+            let per = window.froidPeriode(saison);
+            let vals = window.froidBandesDe(saison);
+            let dev = (window.appSettings.prodSettings || {}).devise || '€';
+
+            let carte = function(lib, val, unite, coul) {
+                return `<div class="prod-stat" style="border-left-color:${coul || '#16a085'};"><span>${window.prodEsc(lib)}</span><b>${val}${unite ? ' <span style="font-size:11px; color:#7f8c8d; font-weight:normal;">' + window.prodEsc(unite) + '</span>' : ''}</b></div>`;
+            };
+            let lire = function(col, dec) {
+                let v = o ? window.froidValeur(o, col) : '';
+                if (v === '' || v === null || v === undefined) return '—';
+                return window.prodFmt(window.froidNum(v), dec === undefined ? 0 : dec);
+            };
+            let lireDate = function(col) {
+                let v = o ? window.froidValeur(o, col) : '';
+                if (!v) return '—';
+                let s = window.prodToDateStr(v);
+                return /^\d{4}-\d{2}-\d{2}$/.test(s) ? window.prodDateFr(s) : window.prodEsc(v.toString());
+            };
+
+            let totalBandes = vals ? Math.round(vals.reduce(function(a, b) { return a + b; }, 0)) : 0;
+            let totalH = o ? window.froidNum(window.froidValeur(o, 'total H')) : 0;
+            let ecart = (vals && totalH) ? Math.abs(totalBandes - totalH) : 0;
+
+            let optsSaison = T.saisons.map(function(s) {
+                return `<option value="${window.prodEsc(s)}"${window.froidCle(s) === window.froidCle(saison) ? ' selected' : ''}>${window.prodEsc(s)}</option>`;
+            }).join('');
+            if (!o) optsSaison = `<option value="${window.prodEsc(saison)}" selected>${window.prodEsc(saison)} (à créer)</option>` + optsSaison;
+
+            let puces = T.saisons.filter(function(s) { return window.froidCle(s) !== window.froidCle(saison); }).map(function(s) {
+                let on = window.froidComparees.indexOf(s) > -1;
+                return `<button onclick="window.froidBasculerComparaison('${window.prodEsc(s).replace(/'/g, "\\'")}')"
+                    style="border:1px solid ${on ? '#16a085' : '#ccd6dd'}; background:${on ? '#16a085' : '#fff'}; color:${on ? '#fff' : '#5d6d7e'};
+                    border-radius:14px; padding:4px 10px; font-size:11px; cursor:pointer; font-weight:bold;">${window.prodEsc(s)}</button>`;
+            }).join('');
+            let moyOn = window.froidComparees.indexOf('__moy__') > -1;
+
+            ws.innerHTML = window.froidEntete(saison, optsSaison)
+                + (window.froidEtat.erreur ? `<div style="background:#fdecea; border:1px solid #f5c6cb; border-left:4px solid #e74c3c; border-radius:8px; padding:12px; margin-bottom:14px; font-size:12px; color:#922b21;"><b>Calcul impossible :</b> ${window.prodEsc(window.froidEtat.erreur)}</div>` : '')
+                + (window.froidEtat.resume ? `<div style="background:#eaf7f3; border:1px solid #cfe6de; border-left:4px solid #16a085; border-radius:8px; padding:10px 12px; margin-bottom:14px; font-size:12px; color:#145a4a;"><i class="fa-solid fa-circle-check"></i> ${window.prodEsc(window.froidEtat.resume)}</div>` : '')
+                + `<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+                    ${carte('T° humide moyenne', lire('temp hum moy', 2), '°C', '#2980b9')}
+                    ${carte('T° sèche moyenne', lire('temp seche moy', 2), '°C', '#e67e22')}
+                    ${carte('Heures surveillées', lire('total H', 0), 'h', '#16a085')}
+                    ${carte('dont sous 0 °C', vals ? window.prodFmt(totalBandes - Math.round(vals[0]), 0) : '—', 'h', '#1b4f72')}
+                    ${carte('Eau pompée', lire('prod total en m3', 0), 'm³', '#2980b9')}
+                    ${carte('Énergie', lire('consommation elec en kW', 0), 'kWh', '#8e44ad')}
+                    ${carte('Débit moyen', lire('débit moyen / h', 0), 'm³/h', '#2980b9')}
+                    ${carte('Fonctionnement', window.froidDureeTxt(o ? window.froidValeur(o, 'tps de fonctionnement en h') : ''), '', '#34495e')}
+                   </div>
+                   <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px;">
+                    ${carte('Neige naturelle', lire('cumul neige naturelle ', 0), 'cm', '#95a5a6')}
+                    ${carte('Jours de neige', lire('Nbrs de jours de neige', 0), 'j', '#95a5a6')}
+                    ${carte('Jours de veille', lire('Nbrs de jour en veille', 0), 'j', '#7f8c8d')}
+                    ${carte('Veille', lireDate('date début veille') + ' → ' + lireDate('date fin veille'), '', '#7f8c8d')}
+                    ${carte('Ouverture domaine', lireDate('ouverture station') + ' → ' + lireDate('fin de saison'), '', '#27ae60')}
+                    ${carte("Jours d'ouverture", lire("Nbrs de jours d'ouv", 0), 'j', '#27ae60')}
+                   </div>`
+                + (ecart > 2 ? `<div style="background:#fff8e1; border:1px solid #ffe0a3; border-left:4px solid #f39c12; border-radius:8px; padding:10px 12px; margin-bottom:14px; font-size:12px; color:#7d5a00;">
+                    <b>La somme des tranches ne retombe pas sur « total H ».</b> ${window.prodFmt(totalBandes, 0)} h réparties pour ${window.prodFmt(totalH, 0)} h surveillées, soit ${window.prodFmt(ecart, 0)} h d'écart. L'une des deux valeurs est à reprendre.</div>` : '')
+                /* min(420px, 100%) et non 420px : sur un téléphone de 375 px, auto-fit crée malgré
+                   tout une colonne de 420 px et les deux cadres débordaient de l'écran par la droite,
+                   emportant les puces de saisons avec eux. */
+                + `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap:14px; margin-bottom:16px;">
+                    <div style="background:#fff; border:1px solid #ddd; border-radius:8px; padding:14px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                            <b style="font-size:13px; color:#2c3e50; text-transform:uppercase; letter-spacing:0.3px;"><i class="fa-solid fa-chart-column"></i> Heures par tranche</b>
+                            <span style="font-size:11px; color:#7f8c8d;">température humide</span>
+                        </div>
+                        <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:10px; align-items:center;">
+                            <span style="font-size:10px; color:#7f8c8d; text-transform:uppercase; font-weight:bold;">Superposer :</span>
+                            <button onclick="window.froidBasculerComparaison('__moy__')" style="border:1px solid ${moyOn ? '#8e44ad' : '#ccd6dd'}; background:${moyOn ? '#8e44ad' : '#fff'}; color:${moyOn ? '#fff' : '#5d6d7e'}; border-radius:14px; padding:4px 10px; font-size:11px; cursor:pointer; font-weight:bold;">Moyennes</button>
+                            ${puces}
+                        </div>
+                        <div style="height:clamp(220px, 34vh, 340px); position:relative;"><canvas id="froid-canvas-bandes"></canvas></div>
+                    </div>
+                    <div style="background:#fff; border:1px solid #ddd; border-radius:8px; padding:14px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                            <b style="font-size:13px; color:#2c3e50; text-transform:uppercase; letter-spacing:0.3px;"><i class="fa-solid fa-chart-area"></i> Heures sous un seuil</b>
+                            <span style="font-size:11px; color:#7f8c8d;">cumulé</span>
+                        </div>
+                        <p style="font-size:11px; color:#7f8c8d; margin:0 0 10px;">C'est la lecture qui décide d'un programme : combien d'heures la saison a-t-elle offertes sous &minus;3, sous &minus;5 ?</p>
+                        <div style="height:clamp(220px, 34vh, 340px); position:relative;"><canvas id="froid-canvas-cumul"></canvas></div>
+                    </div>
+                   </div>`
+                + window.froidCarteSaisie(saison, o, per)
+                + window.froidTableauSaisons(saison);
+
+            window.froidDessiner(saison);
+        };
+
+        window.froidEntete = function(saison, optsSaison) {
+            return `<div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:10px; border-bottom:2px solid #16a085; margin-bottom:15px; flex-wrap:wrap; gap:10px;">
+                <h2 style="color:#2c3e50; margin:0;"><i class="fa-solid fa-icicles"></i> Heures de froid
+                    <span style="font-size:12px; color:#7f8c8d; font-weight:normal; background:#e1e8ed; padding:4px 8px; border-radius:12px;">${window.prodEsc(saison)}</span></h2>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    ${optsSaison ? `<select onchange="window.setFroidSaison(this.value)" style="padding:8px; border-radius:6px; border:1px solid #ccc; font-size:12px; font-weight:bold; color:#16a085; background:#fff;">${optsSaison}</select>` : ''}
+                    <button onclick="window.froidBasculerSaisie()" style="background:#34495e; color:#fff; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fa-solid fa-pen-to-square"></i> Saisie</button>
+                    <button onclick="window.fermerClimatWorkspace()" style="background:#7f8c8d; color:#fff; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fa-solid fa-map-location-dot"></i> Retour à la carte</button>
+                </div>
+            </div>`;
+        };
+
+        /* ------------------------------------------------------------------------- */
+        /* 8.G.4 — SAISIE : CLASSEUR / CALCULÉ / RETENU                               */
+        /*                                                                           */
+        /* Trois colonnes, et une seule qui part au classeur : celle de droite. La    */
+        /* colonne du milieu est une proposition, jamais un enregistrement. Le bouton */
+        /* « Reprendre le calcul » recopie la proposition dans la colonne de droite,  */
+        /* où elle reste modifiable ligne à ligne avant l'envoi.                      */
+        /* ------------------------------------------------------------------------- */
+        window.froidCarteSaisie = function(saison, o, per) {
+            if (!window.froidSaisieOuverte) {
+                return `<div style="background:#fff; border:1px solid #ddd; border-radius:8px; padding:14px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <span style="font-size:12px; color:#7f8c8d;"><i class="fa-solid fa-pen-to-square"></i> Pour compléter la saison <b style="color:#2c3e50;">${window.prodEsc(saison)}</b> — l'application compte les tranches sur l'archive horaire et reprend l'eau et l'énergie des lignes de production.</span>
+                    <button onclick="window.froidBasculerSaisie()" style="background:#16a085; color:#fff; border:none; padding:9px 14px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fa-solid fa-pen-to-square"></i> Ouvrir la saisie</button>
+                </div>`;
+            }
+            let C = (window.froidCalc && window.froidCle(window.froidCalc.saison) === window.froidCle(saison)) ? window.froidCalc : null;
+            let ligne = function(lib, col, calcVal, unite, dec, type) {
+                let brut = o ? window.froidValeur(o, col) : '';
+                let aff = '—';
+                if (brut !== '' && brut !== null && brut !== undefined) {
+                    if (type === 'date') { let s = window.prodToDateStr(brut); aff = /^\d{4}-\d{2}-\d{2}$/.test(s) ? window.prodDateFr(s) : window.prodEsc(brut.toString()); }
+                    else if (type === 'duree') aff = window.froidDureeTxt(brut);
+                    else aff = window.prodFmt(window.froidNum(brut), dec === undefined ? 0 : dec);
+                }
+                let prop = (calcVal === undefined || calcVal === null || calcVal === '') ? '' :
+                           (type === 'date' || type === 'duree' ? calcVal.toString() : window.prodFmt(window.froidNum(calcVal), dec === undefined ? 0 : dec));
+                let id = 'froid-in-' + window.froidIdCol(col);
+                let garde = window.froidRetenu[col];
+                let val = garde !== undefined ? garde : '';
+                let ph = type === 'date' ? 'jj/mm/aaaa' : (type === 'duree' ? 'h:mm:ss' : '');
+                return `<tr>
+                    <td style="text-align:left; font-weight:bold; color:#2c3e50;">${window.prodEsc(lib)}${unite ? ' <span style="font-weight:normal; color:#95a5a6; font-size:10px;">' + window.prodEsc(unite) + '</span>' : ''}</td>
+                    <td style="color:#7f8c8d;">${aff}</td>
+                    <td style="color:#16a085; font-weight:bold;">${prop === '' ? '<span style="color:#ccd6dd;">—</span>' : prop}${prop !== '' && prop !== aff && aff !== '—' ? ' <i class="fa-solid fa-arrow-right-arrow-left" style="font-size:9px; color:#e67e22;" title="Différent du classeur"></i>' : ''}</td>
+                    <td style="padding:3px 6px;"><input type="text" id="${id}" value="${window.prodEsc(val)}" placeholder="${ph}"
+                        oninput="window.froidRetenu['${window.prodEsc(col).replace(/'/g, "\\'")}'] = this.value;"
+                        style="width:100%; min-width:80px; box-sizing:border-box; padding:5px 7px; border:1px solid #ccd6dd; border-radius:4px; font-size:12px; text-align:right; font-weight:bold; color:#2980b9;"></td>
+                </tr>`;
+            };
+
+            let corps = window.FROID_BANDES.map(function(b, i) {
+                return ligne(b.nom + ' °C', b.col, C ? C.bandes[i] : '', 'h', 0);
+            }).join('')
+            + `<tr><td colspan="4" style="background:#f4f6f8; height:6px; padding:0;"></td></tr>`
+            + window.FROID_CHAMPS.map(function(c) {
+                let v = '';
+                if (C && c.calc && C[c.calc] !== undefined) v = C[c.calc];
+                if (C && c.col === 'date début veille') v = window.prodDateFr(C.debut);
+                if (C && c.col === 'date fin veille') v = window.prodDateFr(C.fin);
+                return ligne(c.nom, c.col, v, c.unite, c.dec, c.type);
+            }).join('');
+
+            return `<div style="background:#fff; border:2px solid #16a085; border-radius:8px; padding:14px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                    <b style="font-size:13px; color:#16a085; text-transform:uppercase; letter-spacing:0.3px;"><i class="fa-solid fa-pen-to-square"></i> Saisie de la saison ${window.prodEsc(saison)}</b>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button onclick="window.froidCalculer('${window.prodEsc(saison).replace(/'/g, "\\'")}')" ${window.froidEtat.chargement ? 'disabled' : ''}
+                            style="background:#2980b9; color:#fff; border:none; padding:9px 14px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;">
+                            ${window.froidEtat.chargement ? '<i class="fa-solid fa-spinner fa-spin"></i> Calcul…' : '<i class="fa-solid fa-calculator"></i> Calculer depuis l\'archive'}</button>
+                        <button onclick="window.froidReprendreCalcul()" ${C ? '' : 'disabled'}
+                            style="background:${C ? '#e67e22' : '#bdc3c7'}; color:#fff; border:none; padding:9px 14px; border-radius:6px; cursor:${C ? 'pointer' : 'not-allowed'}; font-weight:bold; font-size:12px;">
+                            <i class="fa-solid fa-arrow-right"></i> Reprendre le calcul</button>
+                        <button onclick="window.froidEnregistrer(this)"
+                            style="background:#27ae60; color:#fff; border:none; padding:9px 14px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;">
+                            <i class="fa-solid fa-floppy-disk"></i> Enregistrer au classeur</button>
+                    </div>
+                </div>
+                <p style="font-size:11px; color:#7f8c8d; margin:0 0 10px;">
+                    Période retenue pour le calcul : <b>${window.prodDateFr(per.debut)}</b> au <b>${window.prodDateFr(per.fin)}</b> — ce sont les dates de veille du classeur,
+                    ou le 1<sup>er</sup> novembre au 2 avril si elles sont vides. Les tranches sont comptées heure par heure sur la température humide de l'archive,
+                    au point météo réglé pour l'historique. L'eau, l'énergie et le temps de fonctionnement viennent des lignes de production de la même saison${C ? ' (' + C.nbProd + ' ligne(s) trouvée(s))' : ''}.
+                    <b>Seule la colonne « retenu » est envoyée</b>, et seules ses cases remplies.</p>
+                <p style="font-size:11px; color:#7d5a00; background:#fff8e1; border:1px solid #ffe0a3; border-radius:5px; padding:8px 10px; margin:0 0 10px;">
+                    <i class="fa-solid fa-triangle-exclamation"></i> Le calcul n'est pas une mesure. Les températures viennent d'une réanalyse sur un point de grille,
+                    pas de la sonde de la station : un écart de quelques dizaines d'heures entre les deux colonnes est normal, et c'est la sonde qui a raison sur place.
+                    La <b>neige naturelle</b> surtout est une hauteur <i>tombée</i> selon le modèle, jamais une hauteur <i>mesurée</i> au sol — elle se relève, elle ne se calcule pas.</p>
+                <div class="froid-scroll"><table class="prod-table">
+                    <thead><tr><th style="text-align:left;">Valeur</th><th>Classeur</th><th>Calculé</th><th style="min-width:110px;">Retenu →</th></tr></thead>
+                    <tbody>${corps}</tbody>
+                </table></div>
+            </div>`;
+        };
+
+        /* ------------------------------------------------------------------------- */
+        /* 8.G.5 — TOUTES LES SAISONS, EN UN TABLEAU                                  */
+        /* ------------------------------------------------------------------------- */
+        window.froidTableauSaisons = function(saison) {
+            let T = window.froidTable || window.froidLire();
+            if (!T.saisons.length) return '';
+            let head = ['Saison', 'T° hum.', 'T° sèche']
+                .concat(window.FROID_BANDES.map(function(b) { return b.nom; }))
+                .concat(['Total h', 'Sous 0', 'Sous -3', 'Eau m³', 'kWh', 'Débit', 'Neige cm', 'Jours ouv.']);
+            let ligneDe = function(nom, obj, estMoy) {
+                let v = window.froidBandesDe(nom) || window.FROID_BANDES.map(function() { return 0; });
+                let cum = window.froidCumulSous(v);
+                let i3 = cum.seuils.indexOf(-3);
+                let tot = v.reduce(function(a, b) { return a + b; }, 0);
+                let lire = function(col, dec) {
+                    let x = window.froidValeur(obj, col);
+                    return (x === '' || x === null || x === undefined) ? '—' : window.prodFmt(window.froidNum(x), dec === undefined ? 0 : dec);
+                };
+                let actif = !estMoy && window.froidCle(nom) === window.froidCle(saison);
+                return `<tr${actif ? ' class="prod-row-active"' : ''}${estMoy ? ' style="background:#f3eaf7; font-weight:bold;"' : ''}
+                        onclick="${estMoy ? '' : "window.setFroidSaison('" + window.prodEsc(nom).replace(/'/g, "\\'") + "')"}">
+                    <td><b>${window.prodEsc(nom)}</b></td>
+                    <td>${lire('temp hum moy', 2)}</td><td>${lire('temp seche moy', 2)}</td>
+                    ${v.map(function(x) { return '<td>' + (x ? window.prodFmt(x, 0) : '<span style="color:#d5dbdb;">0</span>') + '</td>'; }).join('')}
+                    <td class="prod-calc">${window.prodFmt(tot, 0)}</td>
+                    <td class="prod-calc">${window.prodFmt(cum.cumul[0], 0)}</td>
+                    <td class="prod-calc">${i3 > -1 ? window.prodFmt(cum.cumul[i3], 0) : '—'}</td>
+                    <td>${lire('prod total en m3', 0)}</td>
+                    <td>${lire('consommation elec en kW', 0)}</td>
+                    <td>${lire('débit moyen / h', 0)}</td>
+                    <td>${lire('cumul neige naturelle ', 0)}</td>
+                    <td>${lire("Nbrs de jours d'ouv", 0)}</td>
+                </tr>`;
+            };
+            let corps = T.saisons.map(function(s) { return ligneDe(s, T.parSaison[window.froidCle(s)], false); }).join('');
+            let moy = T.moyennes ? ligneDe(T.moyennes.nom, T.moyennes, true) : '';
+            return `<div style="background:#fff; border:1px solid #ddd; border-radius:8px; padding:14px;">
+                <b style="font-size:13px; color:#2c3e50; text-transform:uppercase; letter-spacing:0.3px; display:block; margin-bottom:10px;"><i class="fa-solid fa-table"></i> Toutes les saisons</b>
+                <div class="froid-scroll"><table class="prod-table">
+                    <thead><tr>${head.map(function(h) { return '<th>' + window.prodEsc(h) + '</th>'; }).join('')}</tr></thead>
+                    <tbody>${corps}</tbody>
+                    ${moy ? '<tfoot>' + moy + '</tfoot>' : ''}
+                </table></div>
+                <p style="font-size:11px; color:#7f8c8d; margin:10px 0 0;"><i class="fa-solid fa-lightbulb"></i> Cliquez sur une saison pour l'afficher au-dessus. « Sous 0 » et « Sous &minus;3 » sont recalculés à partir des tranches : ils ne viennent pas du classeur.</p>
+            </div>`;
+        };
+
+        /* ------------------------------------------------------------------------- */
+        /* 8.G.6 — LES DEUX GRAPHIQUES                                                */
+        /* ------------------------------------------------------------------------- */
+        window.FROID_COUL_COMP = ['#8e44ad', '#e67e22', '#27ae60', '#c0392b', '#2980b9', '#16a085'];
+        window.froidDessiner = function(saison) {
+            window.froidDetruireGraphes();
+            if (typeof Chart === 'undefined') return;
+            let T = window.froidTable || window.froidLire();
+            let base = window.froidBandesDe(saison);
+            let series = [];
+            if (base) series.push({ nom: saison, vals: base, coul: '#2980b9', principal: true });
+            window.froidComparees.forEach(function(s, i) {
+                let nom = s === '__moy__' ? (T.moyennes ? T.moyennes.nom : 'Moyennes') : s;
+                let v = window.froidBandesDe(s === '__moy__' ? 'moyennes' : s);
+                if (v) series.push({ nom: nom, vals: v, coul: window.FROID_COUL_COMP[i % window.FROID_COUL_COMP.length] });
+            });
+            if (!series.length) return;
+
+            let cb = document.getElementById('froid-canvas-bandes');
+            if (cb) {
+                window.froidGraphes.bandes = new Chart(cb.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: window.FROID_BANDES.map(function(b) { return b.nom; }),
+                        datasets: series.map(function(s) {
+                            return { label: s.nom, data: s.vals.map(function(x) { return Math.round(x); }),
+                                     backgroundColor: s.principal ? window.FROID_BANDES.map(function(b) { return b.coul; }) : s.coul + '99',
+                                     borderColor: s.principal ? '#2471a3' : s.coul, borderWidth: s.principal ? 1 : 2 };
+                        })
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: series.length > 1, position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } },
+                            tooltip: { callbacks: { label: function(c) { return c.dataset.label + ' : ' + c.parsed.y + ' h'; } } }
+                        },
+                        scales: {
+                            x: { title: { display: true, text: 'température humide (°C)', font: { size: 10 } }, grid: { display: false } },
+                            y: { beginAtZero: true, title: { display: true, text: 'heures', font: { size: 10 } } }
+                        }
+                    }
+                });
+            }
+
+            let cc = document.getElementById('froid-canvas-cumul');
+            if (cc) {
+                let seuils = window.froidCumulSous(series[0].vals).seuils;
+                window.froidGraphes.cumul = new Chart(cc.getContext('2d'), {
+                    type: 'line',
+                    data: {
+                        labels: seuils.map(function(s) { return '≤ ' + s + '°'; }),
+                        datasets: series.map(function(s) {
+                            let c = window.froidCumulSous(s.vals);
+                            return { label: s.nom, data: c.cumul, borderColor: s.coul,
+                                     backgroundColor: s.coul + '22', borderWidth: s.principal ? 3 : 2,
+                                     fill: !!s.principal, tension: 0.25, pointRadius: 3 };
+                        })
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: series.length > 1, position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } },
+                            tooltip: { callbacks: { label: function(c) { return c.dataset.label + ' : ' + c.parsed.y + ' h sous ' + seuils[c.dataIndex] + '°'; } } }
+                        },
+                        scales: {
+                            x: { title: { display: true, text: 'seuil de température humide', font: { size: 10 } }, grid: { display: false } },
+                            y: { beginAtZero: true, title: { display: true, text: 'heures cumulées', font: { size: 10 } } }
+                        }
+                    }
+                });
+            }
+        };
 
         /* ========================================================================= */
         /* CHAPITRE 8.D : MODE IMPRESSION (PANNEAU LATÉRAL + APERÇU PAGINÉ)          */

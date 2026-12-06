@@ -12,3 +12,7 @@ Code.gs
 # Le mode d'emploi : ses captures montrent les vraies données de l'exploitation
 # (numéros d'enneigeurs, pannes, stock). Le dépôt étant public, il reste ici.
 GMAO-Neige-mode-emploi.pdf
+
+# Extraits du Google Script préparés pour un collage à la main : même règle que Code.gs,
+# ils ne vont pas dans un dépôt public.
+a-coller-dans-le-script/
