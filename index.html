@@ -51,7 +51,7 @@
         // principal. Sur un écran d'erreur, le nom et la version restent affichés — c'est l'information
         // la plus utile à transmettre en cas de bug ; seul le flocon animé disparaît.
         window.APP_NAME = "GMAO Neige";
-        window.APP_VERSION = "5.37.0";
+        window.APP_VERSION = "5.38.0";
         window.showCrash = function(msg, line) {
             let o = document.getElementById('loading-overlay');
             if (!o) { alert("CRASH : " + msg); return; }
@@ -1451,16 +1451,34 @@
     </div>
 
     <!-- MODAL HISTORIQUE METEO -->
-    <div id="meteo-history-modal" class="draggable-window" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:900px; max-width:95%; min-width:400px; min-height:300px; background:white; z-index:9999; border-radius:8px; box-shadow:0 10px 40px rgba(0,0,0,0.5); border:1px solid #ccc; flex-direction:column; overflow:hidden;">
+    <div id="meteo-history-modal" class="draggable-window" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:1000px; max-width:95%; min-width:400px; min-height:300px; max-height:92vh; background:white; z-index:9999; border-radius:8px; box-shadow:0 10px 40px rgba(0,0,0,0.5); border:1px solid #ccc; flex-direction:column; overflow:hidden;">
         <div class="comp-header draggable-handle" style="background:#16a085;"><span><i class="fa-solid fa-temperature-half"></i> Historique Météo</span><button onclick="window.openMeteoHistoryModal(false)" style="background:none; border:none; color:white; cursor:pointer; font-size:24px;">×</button></div>
         <div class="comp-body">
             <div class="comp-controls">
-                <div style="flex:2 1 220px; min-width:0;"><div class="edit-label">Donnée à analyser</div><select id="meteo-metric" class="edit-input" style="margin:0;" onchange="window.meteoHistRetenirMetrique(); window.renderMeteoHistoryChart()"></select></div>
+                <div style="flex:1 1 150px; min-width:0;"><div class="edit-label">Affichage</div><select id="meteo-mode" class="edit-input" style="margin:0;" onchange="window.meteoHistAppliquer()">
+                    <option value="chrono">Suite du temps</option>
+                    <option value="saisons">Comparer des saisons</option>
+                </select></div>
                 <div style="flex:1 1 130px; min-width:0;"><div class="edit-label">Type de graphique</div><select id="meteo-chart-type" class="edit-input" style="margin:0;" onchange="window.renderMeteoHistoryChart()"><option value="line">Courbe</option><option value="bar">Histogramme</option></select></div>
+                <div style="flex:1 1 160px; min-width:0;"><div class="edit-label">Tendance</div><select id="meteo-tendance" class="edit-input" style="margin:0;" onchange="window.renderMeteoHistoryChart()">
+                    <option value="">Aucune</option>
+                    <option value="glissante" selected>Moyenne glissante</option>
+                    <option value="droite">Droite de tendance</option>
+                    <option value="deux">Les deux</option>
+                </select></div>
+                <div style="flex:0 1 110px; min-width:0;"><div class="edit-label">Lissage (jours)</div><input type="number" id="meteo-lissage" class="edit-input" style="margin:0;" value="7" min="2" max="90" step="1" onchange="window.renderMeteoHistoryChart()"></div>
                 <div style="flex:1 1 150px; min-width:0;"><div class="edit-label">Source</div><select id="meteo-source" class="edit-input" style="margin:0;" onchange="window.meteoHistAppliquer()">
                     <option value="archive">Archive Open-Meteo</option>
                     <option value="classeur">Onglet du classeur (figé)</option>
                 </select></div>
+            </div>
+            <div style="padding:6px 14px 2px;">
+                <div class="edit-label">Données à tracer <span style="font-weight:normal; color:#95a5a6;">— plusieurs possibles, chaque unité reçoit son axe</span></div>
+                <div id="meteo-chips" style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:4px;"></div>
+            </div>
+            <div style="padding:2px 14px 6px; display:none;" id="meteo-saisons-box">
+                <div class="edit-label">Saisons à superposer <span style="font-weight:normal; color:#95a5a6;">— du 1er octobre au 30 avril</span></div>
+                <div id="meteo-saisons" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
             </div>
             <div class="comp-controls" id="meteo-arch-controls">
                 <div style="flex:1 1 170px; min-width:0;"><div class="edit-label">Point du domaine</div><select id="meteo-secteur" class="edit-input" style="margin:0;" onchange="window.meteoHistAppliquer()"></select></div>
@@ -1482,7 +1500,7 @@
                 </select></div>
                 <div style="flex:0 0 auto; display:flex; align-items:flex-end;"><button onclick="window.meteoHistAppliquer(true)" style="background:#16a085; color:#fff; border:none; padding:9px 14px; border-radius:5px; font-size:12px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-rotate"></i> Charger</button></div>
             </div>
-            <div class="comp-chart-box" style="height:380px; position:relative; background:#fff; padding:10px;"><canvas id="meteo-history-canvas"></canvas></div>
+            <div class="comp-chart-box" style="height:clamp(240px, 40vh, 420px); min-height:240px; position:relative; background:#fff; padding:10px;"><canvas id="meteo-history-canvas"></canvas></div>
             <!-- D'où viennent les points tracés, et combien ont été écartés. Sans cette ligne, un
                  graphique tracé sur le mauvais onglet du classeur passe pour la vérité. -->
             <div id="meteo-hist-source" style="padding:4px 14px 10px; font-size:11px; color:#7f8c8d; line-height:1.4;"></div>
@@ -16404,6 +16422,7 @@
             }
             let d = document.getElementById('meteo-debut'), f = document.getElementById('meteo-fin');
             if (d && !d.value) window.meteoHistRaccourci((document.getElementById('meteo-raccourci') || {}).value || 'saison');
+            window.meteoRendreSaisons();
             window.meteoHistAppliquer();
         };
 
@@ -16426,68 +16445,62 @@
             let r = document.getElementById('meteo-raccourci'); if (r) r.value = '';
             window.meteoHistAppliquer();
         };
-        window.meteoHistRetenirMetrique = function() {
-            let sm = document.getElementById('meteo-metric');
-            if (sm && sm.selectedIndex > -1 && sm.options[sm.selectedIndex]) window.meteoMetriqueNom = sm.options[sm.selectedIndex].text;
-        };
-
-        /* La liste des données proposées ne retient que les colonnes qui contiennent vraiment des
-           nombres : l'onglet du classeur porte aussi une description, une icône et des coordonnées,
-           que tracer donnait une courbe plate à zéro sans dire pourquoi. La colonne choisie est
-           retrouvée par son NOM après un rechargement — par son rang, changer de pas faisait sauter
-           l'affichage d'une grandeur à une autre sans prévenir. */
-        window.meteoHistRemplirColonnes = function() {
-            let sel = document.getElementById('meteo-metric'); if (!sel) return;
-            let data = window.meteoHistData;
-            if (!data || data.length < 2) { sel.innerHTML = '<option value="">-- Aucune donnée --</option>'; return; }
-            let cols = window.meteoHistColonnes(data[0]);
-            let ech = data.slice(1, 60), html = '', premier = null;
-            data[0].forEach(function(h, i) {
-                if (i === cols.date || i === cols.heure) return;
-                let nom = (h == null ? '' : h.toString()).trim(); if (nom === '') return;
-                let propre = nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                if (propre === 'id' || propre.indexOf('icon') !== -1 || propre.indexOf('lat') !== -1) return;
-                let chiffre = ech.some(function(r) {
-                    let v = r && r[i]; if (v == null || String(v).trim() === '') return false;
-                    let q = String(v).replace(',', '.').replace(/[^0-9.\-]/g, '');
-                    return q !== '' && isFinite(parseFloat(q));
-                });
-                if (!chiffre) return;
-                if (premier === null) premier = i;
-                let garde = (window.meteoMetriqueNom === nom) ? ' selected' : '';
-                html += '<option value="' + i + '"' + garde + '>' + nom + '</option>';
-            });
-            sel.innerHTML = html || '<option value="">-- Aucune colonne chiffrée --</option>';
-            if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;
-            window.meteoHistRetenirMetrique();
-        };
-
         /* Le chargement proprement dit. Rien n'est relevé d'avance : on demande la période affichée,
            et seulement elle. Un échec se voit à l'écran au lieu de laisser un graphique vide. */
         window.meteoHistAppliquer = async function(force) {
             let src = (document.getElementById('meteo-source') || {}).value || 'archive';
             window.meteoHistSource = src;
+            let mode = (document.getElementById('meteo-mode') || {}).value || 'chrono';
             let bloc = document.getElementById('meteo-arch-controls');
             if (bloc) bloc.style.display = (src === 'archive') ? '' : 'none';
             let note = document.getElementById('meteo-hist-source');
+            /* Comparer des saisons ne se fait pas sur l'onglet figé : il s'arrête en août 2026 et
+               ne couvre qu'une saison et demie. Le choix est ramené à la suite du temps plutôt
+               que de laisser un écran vide sans dire pourquoi. */
+            if (mode === 'saisons' && src === 'classeur') {
+                mode = 'chrono';
+                let ms = document.getElementById('meteo-mode'); if (ms) ms.value = 'chrono';
+                alert("L'onglet du classeur ne couvre qu'une saison et demie : la comparaison de saisons demande l'archive Open-Meteo.");
+            }
+            // En comparaison de saisons, les dates sont imposées par les saisons cochées.
+            let boxS = document.getElementById('meteo-saisons-box');
+            if (boxS) boxS.style.display = (mode === 'saisons' && src === 'archive') ? '' : 'none';
+            ['meteo-raccourci', 'meteo-debut', 'meteo-fin'].forEach(function(k) {
+                let el = document.getElementById(k); if (el && el.parentNode) el.parentNode.style.display = (mode === 'saisons') ? 'none' : '';
+            });
 
             if (src === 'classeur') {
                 window.meteoHistData = window.meteoHistClasseur || [];
-                window.meteoHistRemplirColonnes();
+                window.meteoRendreChips();
                 window.renderMeteoHistoryChart();
                 return;
             }
             let selS = document.getElementById('meteo-secteur');
             if (selS) { window.meteoCfg().secteurArchive = selS.value; window.meteoSaveCfg(); }
+            let pas   = (document.getElementById('meteo-pas') || {}).value || '6h';
+
+            if (mode === 'saisons') {
+                window.meteoRendreSaisons();
+                if (force) window.meteoArchCache = {};
+                if (note) note.innerHTML = '<i class="fa-solid fa-hourglass-half"></i> Lecture de ' + window.meteoSaisonsChoisies.length + ' saison(s)…';
+                let manques = await window.meteoChargerSaisons(pas);
+                // Les puces de grandeurs se lisent sur la première saison reçue.
+                let premiere = window.meteoSaisonsChoisies.find(function(a) { return window.meteoSaisonsData[a]; });
+                window.meteoHistData = premiere ? window.meteoSaisonsData[premiere] : [];
+                window.meteoRendreChips();
+                window.renderMeteoHistoryChart();
+                if (manques.length && note) note.innerHTML += ' <b style="color:#e67e22;">Saison(s) sans donnée : ' + manques.join(', ') + '.</b>';
+                return;
+            }
+
             let debut = (document.getElementById('meteo-debut') || {}).value;
             let fin   = (document.getElementById('meteo-fin') || {}).value;
-            let pas   = (document.getElementById('meteo-pas') || {}).value || '6h';
             if (!debut || !fin) return;
             if (debut > fin) { if (note) note.innerHTML = '<b style="color:#c0392b;">La date de début est après celle de fin.</b>'; return; }
             if (force) window.meteoArchCache = {};
             if (note) note.innerHTML = '<i class="fa-solid fa-hourglass-half"></i> Lecture de l\'archive…';
             await window.meteoArchCharger(debut, fin, pas);
-            window.meteoHistRemplirColonnes();
+            window.meteoRendreChips();
             window.renderMeteoHistoryChart();
         };
 
@@ -16701,6 +16714,190 @@
         window.meteoHistSource = 'archive';          // 'archive' (Open-Meteo) ou 'classeur'
 
         /* ========================================================================= */
+        /* CHAPITRE 8.B.3 : LIRE L'HISTORIQUE — PLUSIEURS GRANDEURS, PLUSIEURS        */
+        /*                  SAISONS, ET LA TENDANCE SOUS LE BRUIT                    */
+        /* ------------------------------------------------------------------------- */
+        /* Une courbe de température humide heure par heure est illisible : elle      */
+        /* monte et descend chaque jour, et l'œil n'y voit que la dentelure. Ce qui   */
+        /* intéresse le nivoculteur est ailleurs — est-ce que le froid s'installe,    */
+        /* et cette saison ressemble-t-elle aux précédentes à la même date.           */
+        /*                                                                           */
+        /* Trois outils pour cela, qui se combinent :                                 */
+        /*                                                                           */
+        /*  • plusieurs grandeurs sur le même dessin. Chaque unité reçoit son propre  */
+        /*    axe — mêler des °C et des km/h sur une seule échelle écrase l'une des   */
+        /*    deux et ment sur les deux.                                              */
+        /*  • la tendance : une moyenne glissante, qui enlève le cycle du jour sans   */
+        /*    rien inventer, et une droite des moindres carrés qui chiffre la dérive  */
+        /*    sur la période. La droite est annoncée avec sa pente : « −3,1 °C sur la */
+        /*    période » se vérifie, « ça se refroidit » ne se vérifie pas.            */
+        /*  • la comparaison de saisons : la même période, superposée année après     */
+        /*    année, alignée sur le JOUR DE SAISON et non sur la date — sans quoi     */
+        /*    une année bissextile décalerait tout d'un jour après février.           */
+        /* ========================================================================= */
+        window.METEO_COUL = ['#2980b9', '#c0392b', '#16a085', '#8e44ad', '#e67e22', '#2c3e50', '#d35400', '#27ae60'];
+        window.meteoGrandeurs = [];          // noms des colonnes cochées
+        window.meteoSaisonsChoisies = [];    // années de DÉPART des saisons cochées : '2024' = 2024-2025
+        window.meteoSaisonsData = {};        // année de départ -> tableau de lignes
+        window.METEO_PTS_JOUR = { heure: 24, '6h': 4, jour: 1 };
+
+        // L'unité se lit entre parenthèses à la fin du nom : « vent (km/h) » -> « km/h ».
+        window.meteoUnite = function(nom) { let m = String(nom).match(/\(([^)]*)\)\s*$/); return m ? m[1] : ''; };
+
+        /* Colonnes chiffrées d'un tableau. L'onglet du classeur porte aussi une description, une
+           icône et des coordonnées : les tracer donnait une courbe plate à zéro sans dire pourquoi. */
+        window.meteoColonnesDispo = function(data) {
+            if (!data || data.length < 2) return [];
+            let cols = window.meteoHistColonnes(data[0]);
+            let ech = data.slice(1, 60), out = [];
+            data[0].forEach(function(h, i) {
+                if (i === cols.date || i === cols.heure) return;
+                let nom = (h == null ? '' : h.toString()).trim(); if (!nom) return;
+                let propre = nom.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+                if (propre === 'id' || propre.indexOf('icon') !== -1 || propre.indexOf('lat') !== -1) return;
+                let chiffre = ech.some(function(r) {
+                    let v = r && r[i]; if (v == null || String(v).trim() === '') return false;
+                    let q = String(v).replace(',', '.').replace(/[^0-9.\-]/g, '');
+                    return q !== '' && isFinite(parseFloat(q));
+                });
+                if (chiffre) out.push({ i: i, nom: nom });
+            });
+            return out;
+        };
+
+        window.meteoPuce = function(texte, actif, onclick, couleur) {
+            return '<button onclick="' + onclick + '" style="border:1px solid ' + (actif ? (couleur || '#16a085') : '#d6e2ee')
+                + '; background:' + (actif ? (couleur || '#16a085') : '#fff') + '; color:' + (actif ? '#fff' : '#5a6b7b')
+                + '; border-radius:13px; padding:4px 11px; font-size:11px; font-weight:bold; cursor:pointer; white-space:nowrap;">'
+                + texte + '</button>';
+        };
+
+        window.meteoRendreChips = function() {
+            let box = document.getElementById('meteo-chips'); if (!box) return;
+            let dispo = window.meteoColonnesDispo(window.meteoHistData);
+            if (!dispo.length) { box.innerHTML = '<span style="font-size:11px; color:#95a5a6;">Aucune donnée chargée.</span>'; return; }
+            // Les colonnes changent avec la source et le pas : on ne garde que ce qui existe encore,
+            // et à défaut on coche la première — un écran vide n'apprend rien.
+            window.meteoGrandeurs = window.meteoGrandeurs.filter(function(g) { return dispo.some(function(d) { return d.nom === g; }); });
+            if (!window.meteoGrandeurs.length) {
+                let th = dispo.find(function(d) { return /humide/.test(d.nom); });
+                window.meteoGrandeurs = [(th || dispo[0]).nom];
+            }
+            box.innerHTML = dispo.map(function(d) {
+                let k = window.meteoGrandeurs.indexOf(d.nom);
+                return window.meteoPuce(window.prodEsc(d.nom), k > -1,
+                    "window.meteoBasculerGrandeur('" + d.nom.replace(/'/g, "\\'") + "')",
+                    k > -1 ? window.METEO_COUL[k % window.METEO_COUL.length] : null);
+            }).join('');
+        };
+        window.meteoBasculerGrandeur = function(nom) {
+            let i = window.meteoGrandeurs.indexOf(nom);
+            if (i > -1) { if (window.meteoGrandeurs.length > 1) window.meteoGrandeurs.splice(i, 1); }
+            else window.meteoGrandeurs.push(nom);
+            window.meteoRendreChips();
+            window.renderMeteoHistoryChart();
+        };
+
+        /* Saisons proposées : celle en cours et les onze précédentes. L'archive remonte à 1940,
+           mais une liste de quatre-vingts boutons ne se lit pas ; douze couvrent largement ce
+           qu'un exploitant compare. */
+        window.meteoSaisonsDispo = function() {
+            let n = new Date(), depart = n.getFullYear() - (n.getMonth() < 9 ? 1 : 0), out = [];
+            for (let a = depart; a > depart - 12; a--) out.push(String(a));
+            return out;
+        };
+        window.meteoRendreSaisons = function() {
+            let box = document.getElementById('meteo-saisons'); if (!box) return;
+            if (!window.meteoSaisonsChoisies.length) window.meteoSaisonsChoisies = window.meteoSaisonsDispo().slice(0, 3);
+            box.innerHTML = window.meteoSaisonsDispo().map(function(a) {
+                let k = window.meteoSaisonsChoisies.indexOf(a);
+                return window.meteoPuce(a + '-' + String(+a + 1).slice(2), k > -1,
+                    "window.meteoBasculerSaison('" + a + "')",
+                    k > -1 ? window.METEO_COUL[k % window.METEO_COUL.length] : null);
+            }).join('');
+        };
+        window.meteoBasculerSaison = function(a) {
+            let i = window.meteoSaisonsChoisies.indexOf(a);
+            if (i > -1) { if (window.meteoSaisonsChoisies.length > 1) window.meteoSaisonsChoisies.splice(i, 1); }
+            else { if (window.meteoSaisonsChoisies.length >= 6) { alert("Six saisons superposées, c'est déjà beaucoup à lire. Décochez-en une d'abord."); return; }
+                   window.meteoSaisonsChoisies.push(a); }
+            window.meteoSaisonsChoisies.sort();
+            window.meteoRendreSaisons();
+            window.meteoHistAppliquer();
+        };
+
+        /* Moyenne glissante centrée. Une fenêtre impaire garde la courbe en place : décalée, elle
+           ferait croire que le froid arrive un jour plus tard qu'en vrai. Les trous ne valent pas
+           zéro, ils sont simplement sautés. */
+        window.meteoGlissante = function(vals, fenetre) {
+            if (fenetre < 2) return vals.slice();
+            let demi = Math.floor(fenetre / 2), out = [];
+            for (let i = 0; i < vals.length; i++) {
+                let s = 0, n = 0;
+                for (let j = Math.max(0, i - demi); j <= Math.min(vals.length - 1, i + demi); j++) {
+                    let v = vals[j]; if (v === null || v === undefined || isNaN(v)) continue;
+                    s += v; n++;
+                }
+                out.push(n ? s / n : null);
+            }
+            return out;
+        };
+        // Droite des moindres carrés sur (rang, valeur). Renvoie aussi la variation totale, qui est
+        // ce qu'on lit : « −3,1 °C sur la période » plutôt qu'une pente par point.
+        window.meteoRegression = function(vals) {
+            let n = 0, sx = 0, sy = 0, sxy = 0, sxx = 0;
+            vals.forEach(function(v, i) {
+                if (v === null || v === undefined || isNaN(v)) return;
+                n++; sx += i; sy += v; sxy += i * v; sxx += i * i;
+            });
+            if (n < 3) return null;
+            let d = n * sxx - sx * sx; if (!d) return null;
+            let a = (n * sxy - sx * sy) / d, b = (sy - a * sx) / n;
+            return { a: a, b: b, variation: a * (vals.length - 1),
+                     ligne: vals.map(function(_, i) { return a * i + b; }) };
+        };
+
+        /* Une colonne d'un tableau -> des valeurs alignées sur ses lignes, plus les étiquettes. */
+        window.meteoSerie = function(data, nomColonne) {
+            if (!data || data.length < 2) return null;
+            let idx = data[0].indexOf(nomColonne); if (idx === -1) return null;
+            let cols = window.meteoHistColonnes(data[0]);
+            if (cols.date === -1) return null;
+            let pts = [];
+            for (let i = 1; i < data.length; i++) {
+                let l = data[i]; if (!l) continue;
+                let dTxt = l[cols.date]; if (dTxt == null || String(dTxt).trim() === '') continue;
+                let hTxt = cols.heure > -1 ? l[cols.heure] : '';
+                let t = window.meteoHistInstant(dTxt, hTxt); if (t === null) continue;
+                let q = String(l[idx] == null ? '' : l[idx]).replace(',', '.').replace(/[^0-9.\-]/g, '');
+                let v = (q === '' || q === '-' || q === '.') ? null : parseFloat(q);
+                if (v !== null && !isFinite(v)) v = null;
+                let jour = String(dTxt).trim().split(' ')[0], heure = String(hTxt || '').trim().slice(0, 5);
+                pts.push({ t: t, jour: jour, heure: heure, label: heure ? [jour, heure] : jour, v: v });
+            }
+            pts.sort(function(a, b) { return a.t - b.t; });
+            return pts;
+        };
+
+        /* Chargement d'une saison : du 1er octobre au 30 avril, borné à aujourd'hui pour la saison
+           en cours — demander l'avenir à une réanalyse n'a pas de sens. */
+        window.meteoChargerSaisons = async function(pas) {
+            let auj = window.meteoArchJour(new Date());
+            window.meteoSaisonsData = {};
+            let manques = [];
+            for (let k = 0; k < window.meteoSaisonsChoisies.length; k++) {
+                let a = window.meteoSaisonsChoisies[k];
+                let debut = a + '-10-01';
+                let fin = String(+a + 1) + '-04-30';
+                if (fin > auj) fin = auj;
+                if (debut > auj) { manques.push(a); continue; }
+                let lignes = await window.meteoArchCharger(debut, fin, pas);
+                if (lignes) window.meteoSaisonsData[a] = lignes; else manques.push(a);
+            }
+            return manques;
+        };
+
+        /* ========================================================================= */
         /* CHAPITRE 8.B.1 : GRAPHIQUE DE L'HISTORIQUE MÉTÉO                          */
         /* ------------------------------------------------------------------------- */
         /* Trois défauts corrigés ici, qui donnaient une courbe fausse :              */
@@ -16741,8 +16938,9 @@
             return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10), hh, mn).getTime();
         };
 
+        /* Le dessin. Trois sources de séries — une grandeur, plusieurs grandeurs, ou la même
+           grandeur sur plusieurs saisons — puis un seul chemin de tracé pour les trois. */
         window.renderMeteoHistoryChart = function() {
-            let data = window.meteoHistData;
             let canvasBox = document.getElementById('meteo-history-canvas'); if (!canvasBox) return;
             let ctx = canvasBox.getContext('2d');
             let note = document.getElementById('meteo-hist-source');
@@ -16750,10 +16948,18 @@
                 if (window.chartInstances['meteo-hist-chart']) { window.chartInstances['meteo-hist-chart'].destroy(); delete window.chartInstances['meteo-hist-chart']; }
                 ctx.clearRect(0, 0, canvasBox.width, canvasBox.height);
                 ctx.font = "bold 14px sans-serif"; ctx.fillStyle = "#e74c3c"; ctx.fillText(msg, 20, 50);
-                if (note) note.textContent = "";
             };
+            let mode   = (document.getElementById('meteo-mode') || {}).value || 'chrono';
+            let typeG  = (document.getElementById('meteo-chart-type') || {}).value || 'line';
+            let tend   = (document.getElementById('meteo-tendance') || {}).value || '';
+            let pas    = (document.getElementById('meteo-pas') || {}).value || '6h';
+            let ptsJour = window.METEO_PTS_JOUR[pas] || 4;
+            let lissJours = Math.max(2, Math.min(90, parseInt((document.getElementById('meteo-lissage') || {}).value, 10) || 7));
+            let fenetre = Math.max(2, Math.round(lissJours * ptsJour) | 1);   // impaire : courbe non décalée
+
             /* D'où viennent les points : sans cette ligne, un graphique tracé sur la mauvaise
-               source passe pour la vérité. L'archive annonce en plus le lieu et la période. */
+               source passe pour la vérité. L'attribution Open-Meteo y est portée, comme la
+               licence CC BY 4.0 l'exige. */
             let origine;
             if (window.meteoHistSource === 'classeur') {
                 origine = window.meteoFeuilleNom ? 'Onglet « ' + window.meteoFeuilleNom + ' » du classeur — relevé arrêté, archive figée.'
@@ -16762,71 +16968,134 @@
                 let sec = window.meteoArchEtat.secteur;
                 origine = 'Données météo par <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:#16a085;">Open-Meteo.com</a>'
                         + ' (réanalyse ERA5 du Copernicus Climate Change Service, licence CC BY 4.0)'
-                        + (sec ? ', ' + window.prodEsc(sec.nom) : '')
-                        + (window.meteoArchEtat.resume ? ' — ' + window.meteoArchEtat.resume : '') + '.';
+                        + (sec ? ', ' + window.prodEsc(sec.nom) : '') + '.';
             }
             if (window.meteoArchEtat.erreur && window.meteoHistSource !== 'classeur') {
                 efface("L'archive météo n'a pas répondu.");
                 if (note) note.innerHTML = '<b style="color:#c0392b;">' + window.prodEsc(window.meteoArchEtat.erreur) + '</b>'
-                    + ' — vérifiez la connexion, puis appuyez sur « Charger ». Aucune clé ni aucun compte n\'est en cause : cette archive n\'en demande pas.';
+                    + " — vérifiez la connexion, puis appuyez sur « Charger ». Aucune clé ni aucun compte n'est en cause : cette archive n'en demande pas.";
                 return;
             }
-            if (!data || data.length < 2) { efface("Aucune donnée pour cette période."); if (note) note.innerHTML = origine; return; }
-            let metricIdx = parseInt(document.getElementById('meteo-metric').value);
-            if (isNaN(metricIdx)) { efface("Choisissez une donnée à analyser."); return; }
+            if (!window.meteoGrandeurs.length) { efface("Choisissez au moins une donnée à tracer."); if (note) note.innerHTML = origine; return; }
 
-            let cols = window.meteoHistColonnes(data[0]);
-            if (cols.date === -1) {
-                efface("Aucune colonne de date dans cet onglet.");
-                if (note) note.innerHTML = origine + " Le graphique a besoin d'une colonne « date » pour placer les relevés dans le temps ; aucune n'a été trouvée. Colonnes reçues : " + data[0].map(h => '« ' + h + ' »').join(', ') + ".";
-                return;
+            let labels = [], series = [], sousTitre = '';
+
+            if (mode === 'saisons') {
+                /* Alignement sur la POSITION DANS LA SAISON, pas sur la date : octobre d'abord,
+                   avril en dernier. La clé porte le mois, le jour et l'heure, si bien qu'un
+                   29 février trouve sa place sans décaler d'un jour tout ce qui suit — ce que
+                   ferait un simple « nombre de jours depuis le 1er octobre ». */
+                let grandeur = window.meteoGrandeurs[0];
+                if (window.meteoGrandeurs.length > 1) sousTitre = ' Une seule grandeur est superposée en comparaison de saisons : ' + window.prodEsc(grandeur) + '.';
+                let rang = function(mm, dd, hh, mi) { return ((mm >= 10 ? mm - 10 : mm + 2) * 1000000) + dd * 10000 + hh * 100 + mi; };
+                let cles = {}, parSaison = {};
+                window.meteoSaisonsChoisies.forEach(function(a) {
+                    let data = window.meteoSaisonsData[a]; if (!data) return;
+                    let pts = window.meteoSerie(data, grandeur); if (!pts || !pts.length) return;
+                    let m = {};
+                    pts.forEach(function(p) {
+                        let d = new Date(p.t);
+                        let r = rang(d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes());
+                        m[r] = p.v;
+                        cles[r] = (d.getDate() < 10 ? '0' : '') + d.getDate() + '/' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1)
+                                + (ptsJour > 1 ? ' ' + (d.getHours() < 10 ? '0' : '') + d.getHours() + 'h' : '');
+                    });
+                    parSaison[a] = m;
+                });
+                let rangs = Object.keys(cles).map(Number).sort(function(x, y) { return x - y; });
+                if (!rangs.length) { efface("Aucune saison chargée."); if (note) note.innerHTML = origine; return; }
+                labels = rangs.map(function(r) { return cles[r]; });
+                window.meteoSaisonsChoisies.forEach(function(a, k) {
+                    if (!parSaison[a]) return;
+                    series.push({ nom: a + '-' + String(+a + 1).slice(2), unite: window.meteoUnite(grandeur),
+                                  couleur: window.METEO_COUL[k % window.METEO_COUL.length],
+                                  vals: rangs.map(function(r) { let v = parSaison[a][r]; return v === undefined ? null : v; }) });
+                });
+            } else {
+                let data = window.meteoHistData;
+                if (!data || data.length < 2) { efface("Aucune donnée pour cette période."); if (note) note.innerHTML = origine; return; }
+                let base = null;
+                window.meteoGrandeurs.forEach(function(nom, k) {
+                    let pts = window.meteoSerie(data, nom); if (!pts || !pts.length) return;
+                    if (!base) { base = pts; labels = pts.map(function(p) { return p.label; }); }
+                    series.push({ nom: nom, unite: window.meteoUnite(nom),
+                                  couleur: window.METEO_COUL[k % window.METEO_COUL.length],
+                                  vals: pts.map(function(p) { return p.v; }) });
+                });
+                if (!series.length) { efface("Aucun relevé exploitable pour cette période."); if (note) note.innerHTML = origine; return; }
             }
 
-            let chartType = document.getElementById('meteo-chart-type').value || 'line';
-            let metricLabel = data[0][metricIdx];
-            let points = [], sansDate = 0, sansValeur = 0;
-            for (let i = 1; i < data.length; i++) {
-                let ligne = data[i]; if (!ligne) continue;
-                let dateTxt = ligne[cols.date];
-                if (dateTxt == null || String(dateTxt).trim() === "") { sansDate++; continue; }
-                let heureTxt = cols.heure > -1 ? ligne[cols.heure] : "";
-                let t = window.meteoHistInstant(dateTxt, heureTxt);
-                if (t === null) { sansDate++; continue; }
-                // Une case vide, un tiret ou un texte ne valent pas zéro : ils ne valent rien.
-                let brut = ligne[metricIdx];
-                let propre = String(brut == null ? "" : brut).replace(',', '.').replace(/[^0-9.\-]/g, '');
-                let val = (propre === "" || propre === "-" || propre === ".") ? null : parseFloat(propre);
-                if (val === null || !isFinite(val)) { val = null; sansValeur++; }
-                let jour = String(dateTxt).trim().split(' ')[0];
-                let heure = String(heureTxt || "").trim().slice(0, 5);
-                points.push({ t: t, label: heure ? [jour, heure] : jour, v: val });
-            }
-            points.sort((a, b) => a.t - b.t);
+            /* Un axe par unité : mêler des °C et des km/h sur une seule échelle écrase l'une des
+               deux et ment sur les deux. Le premier axe à gauche, les suivants à droite. */
+            let axes = {}, ordreAxes = [];
+            series.forEach(function(s) {
+                let u = s.unite || 'valeur';
+                if (!axes[u]) { axes[u] = 'y' + ordreAxes.length; ordreAxes.push(u); }
+                s.axe = axes[u];
+            });
+            let scales = { x: { ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 14 }, grid: { display: false } } };
+            ordreAxes.forEach(function(u, i) {
+                scales['y' + i] = { type: 'linear', position: i === 0 ? 'left' : 'right', display: true,
+                                    title: { display: true, text: u, font: { size: 10 } },
+                                    ticks: { font: { size: 10 } },
+                                    grid: { drawOnChartArea: i === 0 } };
+            });
 
-            if (!points.length) { efface("Aucun relevé exploitable pour cette période."); if (note) note.innerHTML = origine; return; }
-            let avecValeur = points.length - sansValeur;
-            if (avecValeur === 0) {
-                efface("La colonne « " + metricLabel + " » ne contient aucun nombre.");
-                if (note) note.innerHTML = origine + " " + points.length + " relevés lus, aucune valeur numérique dans cette colonne.";
-                return;
-            }
+            let datasets = [], resumes = [];
+            series.forEach(function(s) {
+                let brut = (tend === 'glissante' || tend === 'deux');
+                datasets.push({ label: s.nom, data: s.vals, yAxisID: s.axe,
+                                borderColor: s.couleur, backgroundColor: typeG === 'line' ? s.couleur + '26' : s.couleur,
+                                borderWidth: brut ? 1 : 2, fill: typeG === 'line' && series.length === 1 && !brut,
+                                tension: 0.3, spanGaps: true,
+                                pointRadius: s.vals.length > 80 ? 0 : 3, pointHoverRadius: 6,
+                                borderDash: [], order: 2, brut: brut });
+                if (tend === 'glissante' || tend === 'deux') {
+                    datasets.push({ label: s.nom + ' — moyenne ' + lissJours + ' j', data: window.meteoGlissante(s.vals, fenetre),
+                                    yAxisID: s.axe, borderColor: s.couleur, backgroundColor: 'transparent',
+                                    borderWidth: 3, fill: false, tension: 0.4, spanGaps: true,
+                                    pointRadius: 0, pointHoverRadius: 0, order: 1 });
+                }
+                if (tend === 'droite' || tend === 'deux') {
+                    let r = window.meteoRegression(s.vals);
+                    if (r) {
+                        datasets.push({ label: s.nom + ' — tendance', data: r.ligne, yAxisID: s.axe,
+                                        borderColor: s.couleur, backgroundColor: 'transparent',
+                                        borderWidth: 2, borderDash: [7, 5], fill: false, tension: 0,
+                                        pointRadius: 0, pointHoverRadius: 0, order: 0 });
+                        let v = r.variation, u = s.unite || '';
+                        let jours = s.vals.length / ptsJour;
+                        let txt = (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1).replace('.', ',') + ' ' + u + ' sur la période';
+                        if (mode !== 'saisons' && jours > 400) {
+                            let parAn = v / (jours / 365.25);
+                            txt += ', soit ' + (parAn >= 0 ? '+' : '−') + Math.abs(parAn).toFixed(2).replace('.', ',') + ' ' + u + ' par an';
+                        }
+                        resumes.push(window.prodEsc(s.nom) + ' : <b>' + txt + '</b>');
+                    }
+                }
+            });
 
             if (note) {
-                let d1 = points[0].label, d2 = points[points.length - 1].label;
-                note.innerHTML = origine + " " + avecValeur + " relevés tracés du "
-                    + window.prodEsc(Array.isArray(d1) ? d1.join(' ') : d1) + " au " + window.prodEsc(Array.isArray(d2) ? d2.join(' ') : d2)
-                    + (sansValeur ? " · " + sansValeur + " sans valeur (laissés en blanc)" : "")
-                    + (sansDate ? " · " + sansDate + " sans date (écartés)" : "") + ".";
+                let n = series[0] ? series[0].vals.length : 0;
+                let compte = series.reduce(function(a, s) { return a + s.vals.filter(function(v) { return v !== null; }).length; }, 0);
+                note.innerHTML = origine + sousTitre + ' ' + compte + ' valeur(s) sur ' + n + ' pas de temps'
+                    + (mode === 'saisons' ? ', saisons alignées sur leur position dans l\'année (1er octobre → 30 avril)' : '')
+                    + '.' + (resumes.length ? '<br><i class="fa-solid fa-arrow-trend-up"></i> Tendance — ' + resumes.join(' · ') + '.' : '')
+                    + (resumes.length && mode !== 'saisons'
+                        ? ' <span style="color:#e67e22;">La droite dépend des dates choisies : pour qu\'elle veuille dire quelque chose, prenez un nombre entier d\'années commençant au même moment de l\'année — sinon la pente ne fait que mesurer le passage d\'une saison à une autre.</span>' : '')
+                    + (tend === 'glissante' || tend === 'deux' ? ' Le trait épais est la moyenne glissante sur ' + lissJours + ' jours ; le trait fin, les relevés bruts.' : '');
             }
 
             if (window.chartInstances['meteo-hist-chart']) window.chartInstances['meteo-hist-chart'].destroy();
             window.chartInstances['meteo-hist-chart'] = new Chart(ctx, {
-                type: chartType,
-                data: { labels: points.map(p => p.label), datasets: [{ label: metricLabel, data: points.map(p => p.v), backgroundColor: chartType === 'line' ? 'rgba(52, 152, 219, 0.2)' : '#3498db', borderColor: '#2980b9', borderWidth: 2, fill: chartType === 'line', tension: 0.3, spanGaps: true, pointRadius: points.length > 80 ? 0 : 3, pointHoverRadius: 6 }] },
+                type: typeG,
+                data: { labels: labels, datasets: datasets },
                 options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-                    scales: { x: { ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 15 }, grid: { display: false } },
-                              y: { type: 'linear', display: true, ticks: { font: { size: 10 } } } },
-                    plugins: { legend: { position: 'top', labels: { font: { size: 12, weight: 'bold' } } },
+                    scales: scales,
+                    plugins: { legend: { position: 'top', labels: { font: { size: 11 }, boxWidth: 14, usePointStyle: false,
+                                   /* Le relevé brut et sa moyenne sont la même grandeur : une seule
+                                      entrée de légende suffit, sinon quatre saisons en font huit. */
+                                   filter: function(item, d) { let ds = d.datasets[item.datasetIndex]; return !(ds && ds.brut); } } },
                                zoom: { pan: { enabled: true, mode: 'x' }, zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: 'x' } } } }
             });
         };
