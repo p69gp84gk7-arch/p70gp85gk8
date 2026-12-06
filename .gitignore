@@ -8,3 +8,7 @@ Code.gs
 # Réglages locaux de Claude Code et poussière macOS
 .claude/
 .DS_Store
+
+# Le mode d'emploi : ses captures montrent les vraies données de l'exploitation
+# (numéros d'enneigeurs, pannes, stock). Le dépôt étant public, il reste ici.
+GMAO-Neige-mode-emploi.pdf
