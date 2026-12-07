@@ -51,7 +51,7 @@
         // principal. Sur un écran d'erreur, le nom et la version restent affichés — c'est l'information
         // la plus utile à transmettre en cas de bug ; seul le flocon animé disparaît.
         window.APP_NAME = "GMAO Neige";
-        window.APP_VERSION = "5.39.0";
+        window.APP_VERSION = "5.40.0";
         window.showCrash = function(msg, line) {
             let o = document.getElementById('loading-overlay');
             if (!o) { alert("CRASH : " + msg); return; }
@@ -329,10 +329,19 @@
         .meteo-cell-precip span{display:block;width:100%;border-radius:1px 1px 0 0;}
         .meteo-cell{flex:1 1 0;min-width:0;display:flex;align-items:flex-end;justify-content:center;
             font-size:8px;color:rgba(255,255,255,0.9);font-weight:bold;padding-bottom:2px;cursor:default;}
-        .meteo-sect-row{display:flex;gap:5px;align-items:center;margin-bottom:5px;}
-        .meteo-sect-row input{flex:1;min-width:0;padding:5px;font-size:11px;border:1px solid #ccc;border-radius:3px;}
-        .meteo-sect-row input.coord{flex:0 0 74px;}
-        .meteo-sect-row button{background:#c0392b;color:#fff;border:none;padding:5px 8px;border-radius:3px;cursor:pointer;font-size:11px;}
+        /* Quatre champs plus un bouton ne tiennent pas sur une ligne de téléphone : mesuré, le
+           nom du niveau tombait à 12 px de large, illisible et intouchable. Le nom prend donc
+           sa ligne — « Mi-domaine · 1600–1800 m » n'y tenait de toute façon pas — et l'altitude
+           et les coordonnées se partagent la seconde. */
+        .meteo-sect-row{display:flex;gap:5px;align-items:center;margin-bottom:8px;flex-wrap:wrap;}
+        /* box-sizing:border-box n'est pas un détail ici : sans lui, chaque champ gagnait 12 px
+           de bordure et de marge intérieure par-dessus sa largeur déclarée, et la seconde ligne
+           partait en trois — mesuré, 144 px de haut par niveau. */
+        .meteo-sect-row input{flex:1 1 70px;min-width:0;padding:5px;font-size:11px;border:1px solid #ccc;border-radius:3px;box-sizing:border-box;}
+        .meteo-sect-row input[type="text"]{flex:1 1 100%;}
+        .meteo-sect-row input.coord{flex:1 1 70px;}
+        .meteo-sect-row input.alt{flex:0 0 56px;}
+        .meteo-sect-row button{background:#c0392b;color:#fff;border:none;padding:5px 8px;border-radius:3px;cursor:pointer;font-size:11px;flex:0 0 auto;}
         /* overflow:hidden indispensable : les panneaux latéraux fermés sont rangés hors écran à droite
            par translateX(100%). Sans clipping, ils créent une zone de défilement horizontal — un
            balayage vers la droite sur téléphone faisait apparaître le panneau d'impression. */
@@ -1243,8 +1252,12 @@
                             <input type="number" id="set-sh-days" class="edit-input" style="margin:0; padding:6px; font-size:11px;" min="7" max="365" onchange="window.saveSatSettings()"></div>
                     </div>
 
-                    <b style="font-size:11px; color:#8e44ad; border-top:1px solid #eee; padding-top:10px; display:block;"><i class="fa-solid fa-location-dot"></i> Secteurs suivis</b>
-                    <p style="font-size:10px; color:#888; margin:4px 0 8px;">Une prévision par secteur. Cliquez sur « Prendre sur la carte » puis sur le point voulu.</p>
+                    <b style="font-size:11px; color:#8e44ad; border-top:1px solid #eee; padding-top:10px; display:block;"><i class="fa-solid fa-layer-group"></i> Niveaux d'altitude suivis</b>
+                    <p style="font-size:10px; color:#888; margin:4px 0 8px;">Une prévision par niveau. La colonne <b>alt.</b> est l'altitude à laquelle la prévision est ramenée : 700 m d'écart entre le bas du Lac et le haut du Cécire font près de 4 °C sur la température humide. Laissez-la vide pour prendre l'altitude du relief sous le point.</p>
+                    <div style="display:flex; gap:6px; margin-bottom:7px;">
+                        <button onclick="window.installerNiveauxMeteo('tranches')" style="flex:1; background:#8e44ad; color:#fff; border:none; padding:8px; border-radius:5px; font-size:11px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-layer-group"></i> 4 tranches</button>
+                        <button onclick="window.installerNiveauxMeteo('simples')" style="flex:1; background:#8e44ad; color:#fff; border:none; padding:8px; border-radius:5px; font-size:11px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-mountain"></i> 1 440 / 1 800 / 2 100 m</button>
+                    </div>
                     <div id="settings-meteo-secteurs" style="margin-bottom:8px;"></div>
                     <div style="display:flex; gap:6px;">
                         <button onclick="window.addMeteoSecteur()" style="flex:1; background:#16a085; color:#fff; border:none; padding:8px; border-radius:5px; font-size:11px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-plus"></i> Ajouter</button>
@@ -15408,9 +15421,131 @@
             if (!b) return { nom: "Station", lat: 42.766, lng: 0.564 };
             return { nom: "Domaine", lat: +((b.minLat + b.maxLat) / 2).toFixed(5), lng: +((b.minLng + b.maxLng) / 2).toFixed(5) };
         };
+        /* ------------------------------------------------------------------------- */
+        /* CHAPITRE 8.B.0.a — NIVEAUX D'ALTITUDE                                      */
+        /*                                                                           */
+        /* Une prévision unique pour tout le domaine ne décide de rien. Entre le bas  */
+        /* du Lac (1 456 m) et le haut du Cécire (2 125 m) il y a 670 m, soit près de */
+        /* 4 °C sur la température humide : de quoi produire en haut pendant qu'on    */
+        /* perd son eau en bas, à la même heure.                                      */
+        /*                                                                           */
+        /* Open-Meteo ramène par défaut la prévision à l'altitude du relief SOUS la   */
+        /* coordonnée demandée. C'est juste, mais inexploitable ici : pour avoir « la */
+        /* météo à 2 100 m » il faudrait déjà connaître un point situé à 2 100 m, donc */
+        /* attendre que le plan des enneigeurs soit chargé. Le jour où le classeur ne  */
+        /* répond pas, il ne restait qu'un seul point — le centre du domaine — et donc */
+        /* une seule altitude à l'écran.                                               */
+        /*                                                                           */
+        /* On impose donc l'altitude, point par point, par le paramètre « elevation » */
+        /* d'Open-Meteo, qui déclenche sa descente d'échelle statistique. Mesuré sur   */
+        /* une même heure : 1 440 m → 5,8 °C, 1 800 m → 4,1 °C, 2 100 m → 2,2 °C.     */
+        /* Les niveaux ne dépendent plus de rien d'autre que d'eux-mêmes.              */
+        /*                                                                           */
+        /* Deux découpages, au choix dans les réglages :                               */
+        /*   • quatre TRANCHES, qui découpent le parc d'enneigeurs. Chacune reçoit      */
+        /*     l'altitude moyenne RÉELLE des canons qu'elle contient — pas un chiffre   */
+        /*     rond inventé — et se place à leur barycentre.                            */
+        /*   • trois ALTITUDES franches (1 440 / 1 800 / 2 100 m), pour qui préfère     */
+        /*     lire trois niveaux que quatre intervalles.                               */
+        /* Faute de canons chargés, les deux se rabattent sur les altitudes indicatives */
+        /* ci-dessous et sur le centre du domaine : l'écran reste juste et complet.      */
+        /* ------------------------------------------------------------------------- */
+        window.METEO_TRANCHES = [
+            { nom: 'Bas de domaine', min: 0,    max: 1600, alt: 1520 },
+            { nom: 'Mi-domaine',     min: 1600, max: 1800, alt: 1700 },
+            { nom: 'Haut',           min: 1800, max: 2000, alt: 1900 },
+            { nom: 'Sommet',         min: 2000, max: 9999, alt: 2080 }
+        ];
+        window.METEO_NIVEAUX_SIMPLES = [
+            { nom: 'Bas',    alt: 1440 },
+            { nom: 'Milieu', alt: 1800 },
+            { nom: 'Haut',   alt: 2100 }
+        ];
+        window.meteoTrancheTxt = function(t) {
+            if (!t || t.min === undefined || t.max === undefined) return '';
+            if (t.min <= 0)      return 'moins de ' + t.max + ' m';
+            if (t.max >= 9000)   return t.min + ' m et plus';
+            return t.min + '–' + t.max + ' m';
+        };
+
+        /* Les enneigeurs d'une tranche d'altitude, avec leur barycentre et leur altitude
+           moyenne. Le barycentre sert à deux choses : la maille de prévision interrogée, et
+           le masque de relief — un niveau posé au hasard dans la vallée recevrait un horizon
+           qui n'est pas le sien. Renvoie null si la tranche est vide ou le plan non chargé. */
+        window.meteoCanonsTranche = function(min, max) {
+            let ids = [], sLat = 0, sLng = 0, sAlt = 0, n = 0;
+            ((window.snowCannons && window.snowCannons.features) || []).forEach(function(f) {
+                let pr = f && f.properties; if (!pr || !pr.id) return;
+                let a = window.altitudeCanon(pr.id);
+                if (a === null || a < min || a >= max) return;
+                let la = parseFloat(pr.lat), ln = parseFloat(pr.lng);
+                if (isNaN(la) || isNaN(ln) || !la || !ln) return;
+                ids.push(String(pr.id)); sLat += la; sLng += ln; sAlt += a; n++;
+            });
+            if (!n) return null;
+            return { ids: ids, n: n, lat: +(sLat / n).toFixed(5), lng: +(sLng / n).toFixed(5), alt: Math.round(sAlt / n) };
+        };
+
+        /* L'altitude retenue pour un niveau, et d'où elle vient. « imposée » veut dire que
+           c'est nous qui la fixons (tranche ou saisie) ; sinon c'est le relief sous le point,
+           relevé au passage par le masque d'horizon — même valeur qu'Open-Meteo retiendrait
+           tout seul, vérifié à l'identique sur trois points du domaine. */
+        window.meteoAltSecteur = function(sec, masque) {
+            let a = parseFloat(sec && sec.alt);
+            if (!isNaN(a) && a >= 100 && a <= 5000) return { alt: Math.round(a), impose: true };
+            let m = parseFloat(masque && masque.alt);
+            if (!isNaN(m) && m > 0) return { alt: Math.round(m), impose: false };
+            return { alt: null, impose: false };
+        };
+
+        /* Construction des niveaux. Le barycentre des canons quand on l'a, le centre du
+           domaine sinon : l'altitude imposée fait l'essentiel du travail, la coordonnée ne
+           choisit que la maille et l'horizon. */
+        window.meteoNiveauxProposes = function(mode) {
+            let out = [];
+            if (mode === 'simples') {
+                window.METEO_NIVEAUX_SIMPLES.forEach(function(nv) {
+                    // On cherche les canons à ±150 m du niveau : le point interrogé est alors
+                    // vraiment à cette hauteur-là, et son masque de relief aussi.
+                    let g = window.meteoCanonsTranche(nv.alt - 150, nv.alt + 150);
+                    let d = g || window.meteoDefaultSecteur();
+                    out.push({ nom: nv.nom + ' · ' + nv.alt + ' m', lat: d.lat, lng: d.lng,
+                               alt: nv.alt, nbCanons: g ? g.n : 0 });
+                });
+                return out;
+            }
+            window.METEO_TRANCHES.forEach(function(t) {
+                let g = window.meteoCanonsTranche(t.min, t.max);
+                let d = g || window.meteoDefaultSecteur();
+                out.push({ nom: t.nom + ' · ' + window.meteoTrancheTxt(t), lat: d.lat, lng: d.lng,
+                           alt: g ? g.alt : t.alt, min: t.min, max: t.max, nbCanons: g ? g.n : 0 });
+            });
+            return out;
+        };
+
+        window.installerNiveauxMeteo = async function(mode) {
+            /* Les altitudes absentes du classeur sont complétées par le modèle de relief, et ce
+               complément arrive en différé. Installer les niveaux avant qu'il soit là les
+               calculerait sur une partie du parc seulement — mesuré : 206 canons sur 227, et une
+               altitude moyenne décalée de 28 m sur la tranche basse. On attend donc. */
+            try { await window.chargerAltitudes(); } catch (e) {}
+            let c = window.meteoCfg();
+            let nv = window.meteoNiveauxProposes(mode);
+            if (c.secteurs.length && !confirm("Remplacer les " + c.secteurs.length
+                + " point(s) de prévision actuels par " + nv.length + " niveau(x) d'altitude ?")) return;
+            c.secteurs = nv;
+            window.meteoSaveCfg();
+            window.meteoData = null;
+            window.renderMeteoSettings();
+            window.renderMeteoProduction();
+            window.fetchMeteo(true);
+        };
+
         /* Points de prévision par défaut : cinq enneigeurs choisis pour couvrir le domaine du bas
            vers le haut. On les désigne par leur NUMÉRO et non par des coordonnées écrites en dur —
-           un canon déplacé emmène son point avec lui, et la liste reste lisible dans les réglages. */
+           un canon déplacé emmène son point avec lui, et la liste reste lisible dans les réglages.
+           Conservés pour qui veut suivre des canons nommés plutôt que des altitudes ; ce n'est
+           plus le réglage installé à la première ouverture. */
         window.SECTEURS_METEO_DEFAUT = ['33', '139', '1', '92', '221'];
         window.meteoSecteursDepuisCanons = function(ids) {
             let out = [];
@@ -15425,14 +15560,21 @@
         };
         window.meteoSecteurs = function() {
             let c = window.meteoCfg();
-            // Première ouverture : on installe les points par défaut dès que les canons sont chargés,
-            // et on les enregistre pour qu'ils soient modifiables comme les autres.
-            if (!c.secteurs.length && (window.snowCannons && window.snowCannons.features || []).length) {
-                let d = window.meteoSecteursDepuisCanons(window.SECTEURS_METEO_DEFAUT);
-                if (d.length) { c.secteurs = d; window.meteoSaveCfg(); }
+            if (c.secteurs.length) return c.secteurs;
+            /* Première ouverture : les quatre tranches d'altitude. Elles sont ENREGISTRÉES
+               seulement si le plan est chargé — écrire les réglages avant d'avoir reçu ceux du
+               classeur les effacerait. Tant qu'il n'est pas là, les niveaux sont quand même
+               rendus, avec leurs altitudes indicatives : l'écran reste complet même classeur
+               muet, ce qui n'était pas le cas quand il n'en restait qu'un seul point. */
+            let nv = window.meteoNiveauxProposes('tranches');
+            /* On n'enregistre que lorsque TOUT est là : le plan, et les altitudes complétées par
+               le relief. Figer des niveaux calculés sur un parc incomplet les laisserait faux
+               jusqu'à ce que quelqu'un rappuie sur le bouton. Tant que ce n'est pas le cas, ils
+               sont recalculés à chaque appel — l'écran est juste, rien n'est gravé. */
+            if ((window.snowCannons && window.snowCannons.features || []).length && window.altitudesCanons) {
+                c.secteurs = nv; window.meteoSaveCfg();
             }
-            if (!c.secteurs.length) return [window.meteoDefaultSecteur()];
-            return c.secteurs;
+            return nv;
         };
 
         /* ------------------------------------------------------------------------- */
@@ -15539,11 +15681,27 @@
             window.meteoLoading = true; window.meteoError = "";
             window.renderMeteoProduction();
             try {
-                // Une seule requête pour tous les secteurs : Open-Meteo accepte des listes de
+                /* Les masques de relief D'ABORD, et non après la prévision comme auparavant : ils
+                   rapportent au passage l'altitude exacte du relief sous chaque point, dont la
+                   requête a besoin pour composer sa liste d'altitudes. Mis en cache dans les
+                   réglages, ils ne coûtent rien au-delà de la première fois. Un échec ne fait pas
+                   échouer la prévision — on perdrait tout pour un bonus. */
+                let masques = await Promise.all(secs.map(function(sc) {
+                    return window.fetchHorizon(sc).catch(function() { return null; });
+                }));
+                /* Altitude imposée, niveau par niveau. La liste n'est envoyée que COMPLÈTE :
+                   Open-Meteo attend une valeur par coordonnée, et une liste trop courte ferait
+                   glisser les altitudes d'un niveau sur l'autre — pire que pas d'altitude du tout.
+                   Faute d'une seule valeur, on laisse le fournisseur prendre le relief sous chaque
+                   point, et l'en-tête de chaque cadre le dit. */
+                let alts = secs.map(function(sc, i) { return window.meteoAltSecteur(sc, masques[i]).alt; });
+                let completes = alts.length > 0 && alts.every(function(a) { return a !== null; });
+                // Une seule requête pour tous les niveaux : Open-Meteo accepte des listes de
                 // coordonnées et renvoie un tableau de résultats dans le même ordre.
                 let url = "https://api.open-meteo.com/v1/forecast"
                     + "?latitude=" + secs.map(function(s) { return s.lat; }).join(",")
                     + "&longitude=" + secs.map(function(s) { return s.lng; }).join(",")
+                    + (completes ? "&elevation=" + alts.join(",") : "")
                     + "&hourly=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,snowfall,cloud_cover,sunshine_duration,weather_code,cape"
                     + "&forecast_days=" + Math.max(1, Math.min(7, parseInt(c.jours) || 3))
                     + "&timezone=Europe%2FParis";
@@ -15552,12 +15710,7 @@
                 let json = await res.json();
                 let arr = Array.isArray(json) ? json : [json];
                 if (arr[0] && arr[0].error) throw new Error(arr[0].reason || "Réponse invalide.");
-                // Masques de relief : une seule fois par secteur, en parallèle, et sans faire échouer
-                // la prévision si l'API d'altitude ne répond pas — on perdrait tout pour un bonus.
-                let masques = await Promise.all(secs.map(function(sc) {
-                    return window.fetchHorizon(sc).catch(function() { return null; });
-                }));
-                window.meteoData = { at: Date.now(), secteurs: secs, series: arr, horizons: masques };
+                window.meteoData = { at: Date.now(), secteurs: secs, series: arr, horizons: masques, altImposees: completes };
             } catch (e) {
                 window.meteoError = (navigator.onLine === false)
                     ? "Hors réseau : dernière prévision reçue conservée par l'application."
@@ -15780,6 +15933,7 @@
             box.innerHTML = c.secteurs.map(function(s, i) {
                 return `<div class="meteo-sect-row">
                     <input type="text" value="${window.prodEsc(s.nom)}" placeholder="Nom" onchange="window.updateMeteoSecteur(${i}, 'nom', this.value)">
+                    <input type="number" step="10" min="0" max="5000" class="alt" value="${(s.alt === undefined || s.alt === null || s.alt === '') ? '' : s.alt}" placeholder="alt." title="Altitude imposée, en mètres. Vide : l'altitude du relief sous le point." onchange="window.updateMeteoSecteur(${i}, 'alt', this.value)">
                     <input type="number" step="0.00001" class="coord" value="${s.lat}" title="Latitude" onchange="window.updateMeteoSecteur(${i}, 'lat', this.value)">
                     <input type="number" step="0.00001" class="coord" value="${s.lng}" title="Longitude" onchange="window.updateMeteoSecteur(${i}, 'lng', this.value)">
                     <button onclick="window.removeMeteoSecteur(${i})" title="Supprimer">✕</button>
@@ -15803,7 +15957,17 @@
         };
         window.updateMeteoSecteur = function(i, champ, val) {
             let c = window.meteoCfg(); if (!c.secteurs[i]) return;
-            c.secteurs[i][champ] = (champ === 'nom') ? val : (parseFloat(val) || 0);
+            if (champ === 'nom') { c.secteurs[i].nom = val; }
+            else if (champ === 'alt') {
+                let a = parseFloat(val);
+                /* Vide veut dire « prends l'altitude du relief », et non « zéro mètre ». Le
+                   `parseFloat(val) || 0` d'origine aurait posé 0 — une altitude parfaitement
+                   valable pour l'API, qui aurait alors répondu la météo du niveau de la mer.
+                   On efface donc la clé plutôt que d'y écrire un nombre. */
+                if (String(val).trim() === '' || isNaN(a)) delete c.secteurs[i].alt;
+                else c.secteurs[i].alt = Math.round(Math.max(0, Math.min(5000, a)));
+            }
+            else { c.secteurs[i][champ] = (parseFloat(val) || 0); }
             window.meteoSaveCfg(); window.meteoData = null;
         };
         window.removeMeteoSecteur = function(i) {
@@ -16463,10 +16627,43 @@
                 }).join('');
 
                 let cur = tw2[0];
+                /* L'altitude n'est pas un ornement : c'est elle qui fait la température humide de
+                   ce cadre. On dit donc laquelle a servi, ET d'où elle vient — une altitude que
+                   nous imposons et une altitude déduite du relief ne se valent pas, et l'écart
+                   entre deux niveaux n'a de sens que si on sait lequel est lequel. */
+                let niv = window.meteoAltSecteur(sec, masque);
+                let envoyee = !!window.meteoData.altImposees;   // la liste d'altitudes est-elle partie ?
+                let altAff = '';
+                let altTitre = '';
+                if (niv.alt === null) {
+                    altAff = s.elevation ? Math.round(s.elevation) + ' m' : '';
+                    altTitre = "Altitude retenue par Open-Meteo pour ce point.";
+                } else if (!envoyee) {
+                    // Une seule altitude manquante et la liste entière reste à quai : on le dit ici
+                    // plutôt que d'afficher un chiffre qui n'a pas servi au calcul.
+                    altAff = Math.round(s.elevation || niv.alt) + ' m <span style="color:#c9d2da;">(modèle)</span>';
+                    altTitre = "Une altitude manquait sur l'un des niveaux : aucune n'a pu être imposée. Chaque niveau est rendu à l'altitude de son propre terrain.";
+                } else if (niv.impose) {
+                    altAff = `<b style="color:#2980b9;">${niv.alt} m</b>`
+                           + (sec.nbCanons ? ` <span style="color:#aab6c2;">· ${sec.nbCanons} enneigeur${sec.nbCanons > 1 ? 's' : ''}</span>` : '');
+                    /* Le même chiffre ne se raconte pas pareil selon le découpage : dans une
+                       tranche c'est l'altitude MOYENNE des canons qu'elle contient, pour un
+                       niveau franc c'est une altitude choisie, et le nombre de canons n'est
+                       alors qu'un voisinage. Confondre les deux ferait passer 1 800 m pour une
+                       moyenne calculée. */
+                    altTitre = "Prévision ramenée à " + niv.alt + " m (descente d'échelle Open-Meteo)"
+                             + (sec.min !== undefined
+                                ? " — tranche " + window.meteoTrancheTxt(sec)
+                                  + (sec.nbCanons ? ", altitude moyenne de ses " + sec.nbCanons + " enneigeurs" : "")
+                                : (sec.nbCanons ? " — " + sec.nbCanons + " enneigeur" + (sec.nbCanons > 1 ? "s" : "") + " à moins de 150 m de ce niveau" : ""));
+                } else {
+                    altAff = niv.alt + ' m <span style="color:#c9d2da;">(relief)</span>';
+                    altTitre = "Aucune altitude imposée sur ce niveau : la prévision est ramenée à l'altitude du relief sous le point, " + niv.alt + " m. Renseignez la colonne « alt. » des réglages pour la fixer.";
+                }
                 html += `<div style="border:1px solid #e1e8ed; border-radius:6px; margin-bottom:12px; overflow:hidden;">
                     <div style="background:#f8fafc; padding:8px 10px; display:flex; align-items:center; gap:8px; border-bottom:1px solid #e1e8ed;">
                         <b style="flex:1; color:#2c3e50; font-size:13px;">${sec.nom}</b>
-                        <span style="font-size:10px; color:#888;">${s.elevation ? Math.round(s.elevation) + ' m' : ''}</span>
+                        <span style="font-size:10px; color:#888;" title="${altTitre}">${altAff}</span>
                         <span style="font-size:16px; font-weight:bold; color:${cur !== null && cur <= seuil ? '#16a085' : '#c0392b'};">${cur === null ? '—' : cur.toFixed(1).replace('.', ',') + ' °C'}</span>
                     </div>
                     <div style="padding:10px;">
@@ -16991,7 +17188,14 @@
            bien qu'un historique consulté une fois reste lisible sans réseau. */
         window.meteoArchCharger = async function(debut, fin, pas) {
             let sec = window.meteoArchSecteur();
-            let cle = [sec.lat, sec.lng, debut, fin, pas].join('|');
+            /* L'altitude compte autant dans le passé que dans l'avenir, et la réanalyse ERA5
+               accepte le même paramètre que la prévision. Mesuré sur une journée de janvier, à la
+               même heure : −2,1 °C à l'altitude de la maille, −6,2 °C à 2 100 m. Une heure de
+               froid comptée à la mauvaise altitude ne vaut rien — et c'est de ce même relevé que
+               part le recalcul des heures de froid. */
+            let altArch = window.meteoAltSecteur(sec, (window.getHorizonCache() || {})[window.horizonKey(sec)]);
+            // L'altitude entre dans la clé de cache : deux niveaux, deux séries distinctes.
+            let cle = [sec.lat, sec.lng, altArch.alt === null ? '' : altArch.alt, debut, fin, pas].join('|');
             if (window.meteoArchCache[cle]) {
                 window.meteoHistData = window.meteoArchCache[cle];
                 window.meteoArchEtat.erreur = null;
@@ -17002,7 +17206,8 @@
             window.meteoArchEtat.secteur = sec;
             let vars = window.METEO_ARCH_CHAMPS.map(function(c) { return c.api; }).join(',');
             let commun = '&hourly=' + vars + '&timezone=Europe%2FParis&wind_speed_unit=kmh';
-            let coord = 'latitude=' + sec.lat + '&longitude=' + sec.lng;
+            let coord = 'latitude=' + sec.lat + '&longitude=' + sec.lng
+                      + (altArch.alt === null ? '' : '&elevation=' + altArch.alt);
             let index = {}, sources = [];
             try {
                 // 1. La prévision d'abord, pour les jours récents : l'archive, qui est corrigée,
@@ -17030,7 +17235,8 @@
                 if (lignes.length < 2) throw new Error('aucune heure reçue pour cette période');
                 window.meteoArchCache[cle] = lignes;
                 window.meteoHistData = lignes;
-                window.meteoArchEtat.resume = (lignes.length - 1) + ' relevé(s) · ' + sources.join(' + ');
+                window.meteoArchEtat.resume = (lignes.length - 1) + ' relevé(s) · ' + sources.join(' + ')
+                    + (altArch.alt === null ? '' : ' · à ' + altArch.alt + ' m' + (altArch.impose ? '' : ' (relief)'));
                 return lignes;
             } catch (e) {
                 window.meteoArchEtat.erreur = e.message || String(e);
